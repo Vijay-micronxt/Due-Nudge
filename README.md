@@ -32,3 +32,36 @@ bench --site <test-site> run-tests --app due_nudge
 
 Tests create their own dummy customers and invoices and run ERPNext's test setup
 (`before_tests`) on a fresh site. Use a test site only, never a production site.
+
+## Ticket test data
+
+`due_nudge/tests/ticket_data.py` builds the data from section 7 of
+`docs/tickets/PHASE1_TICKET.md` on a development or test site. It refuses to run
+unless `developer_mode` or `allow_tests` is on.
+
+```bash
+bench --site <test-site> execute due_nudge.tests.ticket_data.create
+bench --site <test-site> execute due_nudge.tests.ticket_data.create_bulk
+```
+
+`create` makes the company "Due Nudge Demo Pvt Ltd" (India, INR), the Dealers and
+Retail groups, customers C1 to C8 with their invoices, the ticket's rules (other rules
+are disabled, not deleted), a holiday list with tomorrow as a holiday, and the
+ticket's settings (Manual, dry-run on, quiet hours 21:00 to 08:00, cap 1).
+`create_bulk` adds 5,000 invoices over 500 "DN Bulk" customers for the performance
+test. Both can be run again without creating duplicates. Manual test steps are in
+`docs/tickets/PHASE1_TEST_STEPS.md`.
+
+## Uninstalling
+
+`bench --site <site> uninstall-app due_nudge` removes the Due Nudge DocTypes and their
+data (settings, rules, profiles, drafts, runs) and the Collection Approval Queue report.
+ERPNext records are not touched; the app adds no custom fields to them.
+
+These records are created at install as ordinary documents, and they **stay** after
+uninstall. Delete them by hand if they are not wanted:
+
+- Roles "Collections Manager" and "Collections Executive" (and their user assignments)
+- Workflow "Collection Draft Approval", its workflow states and actions
+- Email Template "Due Nudge - Payment Reminder"
+- Email Queue rows for messages already queued
