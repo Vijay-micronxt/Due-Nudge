@@ -100,10 +100,13 @@ def pre_send_check(draft) -> PreSendResult:
 	return PreSendResult(total=total, changed=changed, all_paid=total <= 0, current=current)
 
 
-def refresh_draft_after_change(draft, check: PreSendResult) -> None:
-	"""Drop paid instalments, update amounts, re-render the message from the template.
+def refresh_draft_after_change(draft, check: PreSendResult) -> bool:
+	"""Drop paid instalments and update amounts after a balance change.
 
-	The draft goes back to Pending Approval: a human approved different numbers.
+	If nobody edited the subject or body by hand, the message is re-rendered from
+	its template with the new amounts and the draft stays Approved, so it is sent
+	in this same run (returns True). A hand-edited message cannot be re-rendered
+	safely, so that draft goes back to Pending Approval (returns False).
 	"""
 	from due_nudge.aging import CustomerAging, days_overdue
 
@@ -132,24 +135,38 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> None:
 				"outstanding_amount": row.outstanding_amount,
 			}
 		)
+	old_total = draft.total_outstanding
 	draft.set("invoices", keep)
 	draft.total_outstanding = aging.total_outstanding
 	draft.max_days_overdue = aging.key_days
-	if draft.email_template:
+	send_now = bool(draft.email_template) and not draft.body_edited
+	if send_now:
 		contact_name = drafts.resolve_recipients(draft.customer, guards.get_profile(draft.customer))[2]
 		draft.subject, draft.body = drafts.render_email(
 			draft.email_template, aging, draft.stage, contact_name
 		)
-	draft.approved_by = None
-	draft.approved_on = None
+	else:
+		draft.approved_by = None
+		draft.approved_on = None
 	draft.flags.system_update = True
 	draft.flags.ignore_permissions = True
 	draft.save()
+
+	summary = (
+		f"Balances changed after approval: total {flt(old_total, 2)} → {draft.total_outstanding}, "
+		f"{len(keep)} line(s) still due."
+	)
+	if send_now:
+		draft.add_comment(
+			"Info", f"{summary} Message re-rendered from the template and sent without re-approval."
+		)
+		return True
 	drafts.set_system_status(
 		draft.name,
 		PENDING_APPROVAL,
-		"Invoice balances changed after approval. Amounts and message were refreshed; please re-approve.",
+		f"{summary} The message was edited by hand, so it was not re-rendered; please update and re-approve.",
 	)
+	return False
 
 
 # ------------------------------------------------------------------ send one draft
@@ -201,6 +218,11 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 	if guards.is_daily_cap_reached(draft.customer, int(settings.daily_cap_per_customer or 0), now):
 		return _defer(draft.name, "Daily cap per customer reached")
 
+	if not drafts.has_usable_email(draft.customer, guards.get_profile(draft.customer)):
+		reason = "Customer has no usable email address any more (collections contact or primary contact)"
+		drafts.set_system_status(draft.name, FAILED, reason, error=reason)
+		return SendResult(OUTCOME_FAILED, reason)
+
 	if not split_emails(draft.recipients or ""):
 		drafts.set_system_status(draft.name, FAILED, "No recipient email address", error="No recipient")
 		return SendResult(OUTCOME_FAILED, "No recipient email address")
@@ -212,9 +234,8 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 	if check.all_paid:
 		drafts.set_system_status(draft.name, CANCELLED, "All invoices are paid; nothing to chase")
 		return SendResult(OUTCOME_CANCELLED, "All invoices paid")
-	if check.changed:
-		refresh_draft_after_change(draft, check)
-		return SendResult(OUTCOME_REAPPROVAL, "Balances changed")
+	if check.changed and not refresh_draft_after_change(draft, check):
+		return SendResult(OUTCOME_REAPPROVAL, "Balances changed and the message was edited by hand")
 
 	drafts.set_system_status(draft.name, SENDING, None, last_attempt_on=now)
 	payload = build_email_payload(draft, settings)
@@ -323,6 +344,33 @@ def enqueue_send(draft_name: str) -> None:
 
 
 # ------------------------------------------------------------------ kill switch
+
+
+def recover_stuck_sending(minutes: int = 30) -> int:
+	"""Safety net for drafts left in Sending (e.g. a worker killed mid-send).
+
+	If Frappe's Email Queue already has the email, the draft is marked Sent with
+	that reference; otherwise it is marked Failed so a manager can review and Retry.
+	A draft is never re-sent automatically from here.
+	"""
+	from frappe.utils import add_to_date
+
+	cutoff = add_to_date(now_datetime(), minutes=-minutes)
+	names = frappe.get_all(
+		"Collection Draft", filters={"status": SENDING, "modified": ["<", cutoff]}, pluck="name"
+	)
+	for name in names:
+		queue = frappe.db.get_value(
+			"Email Queue", {"reference_doctype": "Collection Draft", "reference_name": name}, "name"
+		)
+		if queue:
+			drafts.set_system_status(
+				name, SENT, "Recovered: email found in the queue", provider_message_id=queue
+			)
+		else:
+			reason = "Interrupted while sending; nothing was queued. Review and Retry."
+			drafts.set_system_status(name, FAILED, reason, error=reason)
+	return len(names)
 
 
 def halt_queued_emails(reason: str = "Stopped by Due Nudge kill switch") -> int:
