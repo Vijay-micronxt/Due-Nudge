@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import add_days, add_to_date, date_diff, flt, getdate, now_datetime, nowdate
 
-from due_nudge import drafts, guards, instalments, rules
+from due_nudge import drafts, guards, instalments, reminders, rules
 from due_nudge.constants import CHANNEL_EMAIL, COLLECTIONS_MANAGER
 from due_nudge.settings import get_settings, is_kill_switch_on
 
@@ -34,6 +34,8 @@ class CustomerAging:
 	currency: str
 	as_of: dt.date
 	invoices: list[dict] = field(default_factory=list)
+	# The instalment whose stage the draft is about (set by the scan); defaults to the most overdue.
+	stage_line: dict | None = None
 
 	@property
 	def total_outstanding(self) -> float:
@@ -46,7 +48,9 @@ class CustomerAging:
 
 	@property
 	def trigger_line(self) -> dict:
-		"""The instalment that drives the stage: most overdue, then invoice name for stability."""
+		"""The instalment that sets the draft's stage, else the most overdue one."""
+		if self.stage_line is not None:
+			return self.stage_line
 		return min(self.invoices, key=lambda i: (-i["days_overdue"], i["sales_invoice"], i["due_date"]))
 
 	@property
@@ -228,22 +232,59 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 		frappe.db.get_value("Customer", aging.customer, "customer_group") or aging.customer_group
 	)
 	lineage = rules.group_lineage(aging.customer_group)
-	rule = rules.match_rule(rule_list, lineage, aging.key_days, aging.total_outstanding)
-	if not rule:
+	rule_set = rules.rule_set_for(rule_list, lineage)
+
+	# Each instalment gets its own stage: the latest rule its own days overdue has reached.
+	staged = []
+	for line in aging.invoices:
+		rule = rules.pick_rule(rule_set, line["days_overdue"], aging.total_outstanding)
+		if rule:
+			staged.append((line, rule))
+	if not staged:
 		counts["skipped_no_rule"] += 1
 		entry["result"] = f"No stage reached (most overdue: {aging.key_days} days)"
 		return
 
-	duplicate = drafts.find_duplicate(aging, rule["name"])
-	if duplicate:
+	open_drafts = drafts.open_drafts_of(aging)
+	records = reminders.records_for_lines(aging.invoices)
+	blocked = reminders.blocking_index(records, dry_run_on=bool(settings.dry_run), ignore_drafts=open_drafts)
+	needing = [
+		(line, rule)
+		for line, rule in staged
+		if (*reminders.line_key(line), rule["stage_name"]) not in blocked
+	]
+	if not needing:
 		counts["skipped_duplicate"] += 1
-		entry["result"] = f"Already drafted: {duplicate}"
+		entry["result"] = "Already reminded: every due instalment has a reminder at its stage"
 		return
+
+	in_open = {
+		(*reminders.line_key(r), r["stage"])
+		for r in records
+		if r["status"] == reminders.R_PENDING and r.get("draft") in open_drafts
+	}
+	if open_drafts and all(
+		(*reminders.line_key(line), rule["stage_name"]) in in_open for line, rule in needing
+	):
+		counts["skipped_duplicate"] += 1
+		entry["result"] = f"Already drafted: {', '.join(open_drafts)}"
+		return
+
+	stage_line, rule = max(
+		needing,
+		key=lambda lr: (
+			int(lr[1].get("days_offset") or 0),
+			int(lr[1].get("priority") or 0),
+			lr[0]["days_overdue"],
+			lr[1].get("name") or "",
+		),
+	)
+	aging.stage_line = stage_line
 
 	savepoint = "due_nudge_customer"
 	frappe.db.savepoint(savepoint)
 	try:
-		counts["drafts_superseded"] += drafts.supersede_open_drafts(aging, rule["stage_name"])
+		counts["drafts_superseded"] += drafts.supersede_open_drafts(open_drafts, rule["stage_name"])
 		draft = drafts.create_draft(
 			aging,
 			rule,
@@ -251,7 +292,13 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 			profile=profile,
 			lineage=lineage,
 			run=run_name,
+			reminder_lines=needing,
 		)
+	except reminders.DuplicateReminder as exc:
+		frappe.db.rollback(save_point=savepoint)
+		counts["skipped_duplicate"] += 1
+		entry["result"] = f"Skipped: {exc}"
+		return
 	except Exception as exc:
 		frappe.db.rollback(save_point=savepoint)
 		counts["errors_count"] += 1
@@ -261,7 +308,13 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 		return
 
 	counts["drafts_created"] += 1
-	entry.update(result="Draft created", draft=draft.name, stage=rule["stage_name"], rule=rule["name"])
+	entry.update(
+		result="Draft created",
+		draft=draft.name,
+		stage=rule["stage_name"],
+		rule=rule["name"],
+		reminder_lines=len(needing),
+	)
 
 
 # ------------------------------------------------------------------ entry points

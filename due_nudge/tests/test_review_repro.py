@@ -66,7 +66,6 @@ def make_advance(customer, amount):
 
 
 class TestReminderRecordRepro(DueNudgeTestCase):
-	@unittest.expectedFailure
 	def test_todo01_new_invoice_after_final_is_reminded(self):
 		make_rule("Overdue 7", 7)
 		make_rule("Final", 30)
@@ -85,7 +84,6 @@ class TestReminderRecordRepro(DueNudgeTestCase):
 		)
 		self.assertIn(big.name, rows)
 
-	@unittest.expectedFailure
 	def test_todo02_paid_line_does_not_rechase_other_line_at_same_stage(self):
 		make_rule("Overdue 7", 7)
 		make_rule("Overdue 15", 15)
@@ -100,7 +98,6 @@ class TestReminderRecordRepro(DueNudgeTestCase):
 		run_scan(as_of=add_days(TODAY, 1))
 		self.assertEqual(len(drafts_for(c)), 1, "invoice B was reminded again at Overdue 7")
 
-	@unittest.expectedFailure
 	def test_todo03_failed_email_is_not_redrafted(self):
 		make_rule("Overdue 7", 7)
 		c = make_customer()
@@ -111,7 +108,6 @@ class TestReminderRecordRepro(DueNudgeTestCase):
 		run_scan()
 		self.assertEqual(len(drafts_for(c)), 1, "a failed draft was followed by a second draft")
 
-	@unittest.expectedFailure
 	def test_todo11_dry_run_send_does_not_count(self):
 		make_rule("Final", 30)
 		c = make_customer()
@@ -123,7 +119,6 @@ class TestReminderRecordRepro(DueNudgeTestCase):
 		run_scan()
 		self.assertEqual(len(drafts_for(c)), 2, "real Final was not created after a dry-run Final")
 
-	@unittest.expectedFailure
 	def test_todo12_stage_repicked_after_refresh(self):
 		make_rule("Due", 0)
 		make_rule("Overdue 7", 7)
@@ -143,7 +138,6 @@ class TestReminderRecordRepro(DueNudgeTestCase):
 			doc.stage, "Final", "message still sent as Final after the 40-day invoice was paid"
 		)
 
-	@unittest.expectedFailure
 	def test_d3_general_rules_apply_to_group_with_own_rules(self):
 		group = ensure_customer_group("_DN Own Rules")
 		make_rule("Overdue 15", 15)

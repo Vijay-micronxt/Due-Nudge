@@ -16,8 +16,6 @@ CANCELLED = "Cancelled"
 EXPIRED = "Expired"
 
 OPEN_STATUSES = (DRAFT, PENDING_APPROVAL, APPROVED)
-# A draft in one of these statuses "used up" its stage for the trigger invoice.
-DEDUPE_STATUSES = (DRAFT, PENDING_APPROVAL, APPROVED, SENDING, SENT)
 
 # Approval modes
 MANUAL = "Manual"

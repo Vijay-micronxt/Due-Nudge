@@ -37,13 +37,32 @@ class TestRuleMatching(DueNudgeTestCase):
 		# Scan did not run on day 7; on day 9 the +7 stage is still picked.
 		self.assertEqual(rules.match_rule(GLOBAL, [], 9, 100)["name"], "d7")
 
-	def test_group_rule_set_overrides_global(self):
-		rule_list = [*GLOBAL, R("vip7", 7, group="VIP"), R("vip20", 20, group="VIP")]
-		self.assertEqual(rules.match_rule(rule_list, ["VIP", "All"], 25, 100)["name"], "vip20")
-		# VIP has its own cadence starting at +7: at +3 nothing, no fallback to global.
-		self.assertIsNone(rules.match_rule(rule_list, ["VIP", "All"], 3, 100))
-		# A different group falls back to global.
-		self.assertEqual(rules.match_rule(rule_list, ["Retail", "All"], 3, 100)["name"], "due")
+	def test_group_rules_override_general_by_offset_or_stage(self):
+		# D-3: general rules still apply to a group with its own rules; a group rule
+		# replaces a general one only for the same stage name or the same offset.
+		rule_list = [
+			*GLOBAL,
+			R("vip7", 7, group="VIP"),
+			R("vip20", 20, group="VIP"),
+			R("d15", 16, group="VIP"),
+		]
+		lineage = ["VIP", "All"]
+		self.assertEqual(rules.match_rule(rule_list, lineage, 25, 100)["name"], "vip20")
+		self.assertEqual(rules.match_rule(rule_list, lineage, 8, 100)["name"], "vip7")  # replaces d7
+		self.assertEqual(rules.match_rule(rule_list, lineage, 3, 100)["name"], "due")  # general still applies
+		self.assertEqual(
+			rules.match_rule(rule_list, lineage, 15, 100)["name"], "vip7"
+		)  # d15 replaced by name
+		self.assertEqual(rules.match_rule(rule_list, lineage, 16, 100)["stage_name"], "d15")
+		self.assertEqual(rules.match_rule(rule_list, lineage, 16, 100)["customer_group"], "VIP")
+		# A different group gets the general rules only.
+		self.assertEqual(rules.match_rule(rule_list, ["Retail", "All"], 8, 100)["name"], "d7")
+
+	def test_rules_on_root_group_are_general(self):
+		rule_list = [R("root7", 7, group="All Customer Groups")]
+		self.assertEqual(
+			rules.match_rule(rule_list, ["Retail", "All Customer Groups"], 8, 100)["name"], "root7"
+		)
 
 	def test_parent_group_rules_apply_to_child_group(self):
 		rule_list = [*GLOBAL, R("parent7", 7, group="Parent")]

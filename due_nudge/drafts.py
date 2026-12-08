@@ -12,11 +12,10 @@ from typing import TYPE_CHECKING
 import frappe
 from frappe.utils import add_days, escape_html, fmt_money, formatdate, now_datetime
 
-from due_nudge import approval
+from due_nudge import approval, reminders
 from due_nudge.constants import (
 	APPROVED,
 	CHANNEL_EMAIL,
-	DEDUPE_STATUSES,
 	DRAFT,
 	EXPIRED,
 	FAILED,
@@ -36,6 +35,7 @@ def set_system_status(draft_name: str, status: str, reason: str | None = None, *
 
 	Human transitions go through the Workflow. System transitions bypass it
 	with db_set and leave a timeline comment so the audit trail stays complete.
+	The draft's reminder records follow the new status.
 	"""
 	draft = frappe.get_doc("Collection Draft", draft_name)
 	old = draft.status
@@ -43,6 +43,8 @@ def set_system_status(draft_name: str, status: str, reason: str | None = None, *
 	if reason is not None:
 		values["status_reason"] = reason
 	draft.db_set(values, update_modified=True, notify=True)
+	if status != old:
+		reminders.sync_with_draft(draft_name, status, old, by_person=False)
 	text = f"Status: {old} → {status}"
 	if reason:
 		text += f". {reason}"
@@ -230,30 +232,9 @@ def render_email(
 # ------------------------------------------------------------------ creation
 
 
-def find_duplicate(aging: CustomerAging, rule_name: str) -> str | None:
-	"""Existing live draft for the same customer, rule and trigger instalment.
-
-	Keyed on the instalment (invoice + due date) so a later instalment of the same
-	invoice can reach the same stage and be chased again.
-	"""
-	return frappe.db.get_value(
-		"Collection Draft",
-		{
-			"customer": aging.customer,
-			"company": aging.company,
-			"currency": aging.currency,
-			"rule": rule_name,
-			"trigger_invoice": aging.trigger_invoice,
-			"trigger_due_date": aging.trigger_due_date,
-			"status": ["in", DEDUPE_STATUSES],
-		},
-		"name",
-	)
-
-
-def supersede_open_drafts(aging: CustomerAging, new_stage: str) -> int:
-	"""Expire older open drafts for the customer; a newer stage replaces them."""
-	names = frappe.get_all(
+def open_drafts_of(aging: CustomerAging) -> list[str]:
+	"""Drafts of this customer, company and currency that are not yet sending or final."""
+	return frappe.get_all(
 		"Collection Draft",
 		filters={
 			"customer": aging.customer,
@@ -262,10 +243,27 @@ def supersede_open_drafts(aging: CustomerAging, new_stage: str) -> int:
 			"status": ["in", OPEN_STATUSES],
 		},
 		pluck="name",
+		order_by="creation asc",
 	)
+
+
+def supersede_open_drafts(names: list[str], new_stage: str) -> int:
+	"""Expire older open drafts; the new draft takes their lines over.
+
+	Each draft is re-read under a row lock, so a draft that a send job moved to
+	Sending or Sent in the meantime is never expired (the scan may be working
+	from an older snapshot).
+	"""
+	expired = 0
 	for name in names:
+		current = frappe.db.sql(
+			"select status from `tabCollection Draft` where name=%s for update", name, pluck=True
+		)
+		if not current or current[0] not in OPEN_STATUSES:
+			continue
 		set_system_status(name, EXPIRED, f"Superseded by a new draft for stage '{new_stage}'")
-	return len(names)
+		expired += 1
+	return expired
 
 
 def create_draft(
@@ -276,7 +274,13 @@ def create_draft(
 	profile=None,
 	lineage=(),
 	run: str | None = None,
+	reminder_lines: list[tuple[dict, dict]] | None = None,
 ):
+	"""Create a draft and a Pending reminder record for each line it reminds about.
+
+	``reminder_lines``: (instalment, rule) pairs that need a reminder now. Defaults to
+	every line at the draft's stage. Other due lines are listed for context only.
+	"""
 	to, cc, contact_name = resolve_recipients(aging.customer, profile)
 	subject, body = render_email(rule["email_template"], aging, rule["stage_name"], contact_name)
 
@@ -333,6 +337,7 @@ def create_draft(
 	draft.approval_reasons = "\n".join(decision.reasons)
 	draft.flags.ignore_permissions = True
 	draft.insert()
+	reminders.create_records(draft, reminder_lines or [(inv, rule) for inv in aging.invoices])
 
 	if decision.requires_approval:
 		set_system_status(draft.name, PENDING_APPROVAL, f"Approval mode {decision.mode} ({decision.source})")

@@ -1,20 +1,20 @@
 """Collection Rule matching.
 
-How a rule is chosen for a customer:
+How a rule is chosen for an instalment:
 
-1. Rule sets are looked up from the most specific customer group upwards:
-   the customer's own group, then each parent group, then global rules
-   (rules with no customer group). The first level that has *any* enabled
-   rules for the channel is the customer's rule set. Lower levels are not
-   mixed in, so a group can define its own cadence.
-2. Inside that set, a rule is eligible when its ``days_offset`` has been
-   reached by the customer's most overdue invoice (``days_offset <= key_days``)
-   and the customer's total outstanding is at least ``amount_threshold``.
-3. The eligible rule with the largest ``days_offset`` wins (the latest stage
-   reached), then the highest ``priority``, then the rule name for a stable result.
+1. The customer's rule set starts with the general rules (no customer group, or the
+   root group). Then, from the most distant ancestor group down to the customer's own
+   group, each group's rules are laid over it: a group rule replaces a rule from a
+   higher level that has the same stage name or the same days offset (decision D-3).
+   Other general rules still apply to groups that have their own rules.
+2. Inside that set, a rule is eligible for an instalment when its ``days_offset`` has
+   been reached by the instalment (``days_offset <= days overdue``) and the customer's
+   total outstanding is at least ``amount_threshold``.
+3. The eligible rule with the largest ``days_offset`` wins (the latest stage reached),
+   then the highest ``priority``, then the rule name for a stable result.
 
-Matching "reached" instead of "exactly today" means a missed daily run
-does not skip a stage.
+Matching "reached" instead of "exactly today" means a missed daily run does not skip
+a stage. Each instalment is matched on its own (see due_nudge.aging).
 """
 
 from __future__ import annotations
@@ -56,26 +56,44 @@ def group_lineage(customer_group: str | None) -> list[str]:
 	return [customer_group, *get_ancestors_of("Customer Group", customer_group, order_by="lft desc")]
 
 
+def is_root_group(customer_group: str | None) -> bool:
+	"""True for an empty group or the top of the Customer Group tree (rules there are general)."""
+	if not customer_group:
+		return True
+	parent = frappe.db.get_value("Customer Group", customer_group, "parent_customer_group", cache=True)
+	exists = frappe.db.exists("Customer Group", customer_group, cache=True)
+	return bool(exists) and not parent
+
+
 def rule_set_for(rules: Sequence[dict], lineage: Iterable[str]) -> list[dict]:
-	"""Rules at the most specific level (group lineage, then global) that has any."""
-	for level in [*lineage, None]:
-		level_rules = [r for r in rules if (r.get("customer_group") or None) == level]
-		if level_rules:
-			return level_rules
-	return []
+	"""General rules, overridden level by level by the customer's group and its ancestors.
+
+	A group rule replaces a rule from a higher level with the same stage name or the
+	same days offset; every other higher-level rule still applies (D-3).
+	"""
+	effective = [r for r in rules if is_root_group(r.get("customer_group"))]
+	levels = [g for g in lineage if not is_root_group(g)]
+	for level in reversed(levels):  # most distant ancestor first, own group last
+		level_rules = [r for r in rules if r.get("customer_group") == level]
+		if not level_rules:
+			continue
+		names = {r.get("stage_name") for r in level_rules}
+		offsets = {int(r.get("days_offset") or 0) for r in level_rules}
+		effective = [
+			r
+			for r in effective
+			if r.get("stage_name") not in names and int(r.get("days_offset") or 0) not in offsets
+		]
+		effective.extend(level_rules)
+	return effective
 
 
-def match_rule(
-	rules: Sequence[dict],
-	lineage: Iterable[str],
-	key_days: int,
-	total_outstanding: float,
-) -> dict | None:
-	"""Pick the rule for a customer, or None if no stage has been reached yet."""
+def pick_rule(rule_set: Sequence[dict], days_overdue: int, total_outstanding: float) -> dict | None:
+	"""The latest stage reached in an already-built rule set, or None."""
 	eligible = [
 		r
-		for r in rule_set_for(rules, lineage)
-		if int(r.get("days_offset") or 0) <= key_days
+		for r in rule_set
+		if int(r.get("days_offset") or 0) <= days_overdue
 		and flt(total_outstanding) >= flt(r.get("amount_threshold"))
 	]
 	if not eligible:
@@ -84,6 +102,16 @@ def match_rule(
 		eligible,
 		key=lambda r: (int(r.get("days_offset") or 0), int(r.get("priority") or 0), r.get("name") or ""),
 	)
+
+
+def match_rule(
+	rules: Sequence[dict],
+	lineage: Iterable[str],
+	key_days: int,
+	total_outstanding: float,
+) -> dict | None:
+	"""Pick the rule for an instalment `key_days` overdue, or None if no stage is reached yet."""
+	return pick_rule(rule_set_for(rules, lineage), key_days, total_outstanding)
 
 
 def max_lookahead_days(rules: Sequence[dict]) -> int:

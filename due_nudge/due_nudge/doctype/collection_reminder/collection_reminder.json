@@ -1,0 +1,207 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "hash",
+ "creation": "2026-12-08 03:57:38.797057",
+ "description": "One record per instalment, stage and channel. Decides whether a line was already reminded.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "status",
+  "is_dry_run",
+  "customer",
+  "company",
+  "currency",
+  "cb1",
+  "sales_invoice",
+  "schedule_row",
+  "due_date",
+  "sb_stage",
+  "stage",
+  "rule",
+  "days_offset",
+  "channel",
+  "cb2",
+  "draft",
+  "sent_on",
+  "dedupe_key"
+ ],
+ "fields": [
+  {
+   "default": "Pending",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Pending\nSent\nFailed\nRejected\nCancelled",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Sent in dry-run mode. Does not count as reminded once dry-run is off.",
+   "fieldname": "is_dry_run",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Dry Run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Customer",
+   "options": "Customer",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Sales Invoice",
+   "options": "Sales Invoice",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "schedule_row",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Payment Schedule Row",
+   "read_only": 1
+  },
+  {
+   "fieldname": "due_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Instalment Due Date",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "sb_stage",
+   "fieldtype": "Section Break",
+   "label": "Stage"
+  },
+  {
+   "fieldname": "stage",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Stage",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "rule",
+   "fieldtype": "Link",
+   "label": "Rule",
+   "options": "Collection Rule",
+   "read_only": 1
+  },
+  {
+   "fieldname": "days_offset",
+   "fieldtype": "Int",
+   "label": "Days Offset",
+   "read_only": 1
+  },
+  {
+   "default": "Email",
+   "fieldname": "channel",
+   "fieldtype": "Select",
+   "label": "Channel",
+   "options": "Email",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "draft",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Collection Draft",
+   "options": "Collection Draft",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "sent_on",
+   "fieldtype": "Datetime",
+   "label": "Sent On",
+   "read_only": 1
+  },
+  {
+   "description": "Set while the record blocks a new reminder for this instalment and stage; empty once it no longer does. Unique, so overlapping scans cannot create the same reminder.",
+   "fieldname": "dedupe_key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Dedupe Key",
+   "length": 255,
+   "no_copy": 1,
+   "read_only": 1,
+   "unique": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "in_create": 1,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-08 03:57:38.797057",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Collection Reminder",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Collections Executive"
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "customer,sales_invoice,stage,status",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "stage"
+}

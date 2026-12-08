@@ -91,6 +91,10 @@ class CollectionDraft(Document):
 
 	def on_update(self):
 		before = self.get_doc_before_save()
+		if before and before.status != self.status and not self.flags.system_update:
+			from due_nudge import reminders
+
+			reminders.sync_with_draft(self.name, self.status, before.status, by_person=True)
 		if before and before.status != APPROVED and self.status == APPROVED and not self.flags.system_update:
 			from due_nudge.sending import enqueue_send
 

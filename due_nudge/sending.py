@@ -8,7 +8,8 @@ Order of checks for each draft (any failure stops the send):
 	5. Recipient present                                               -> Failed
 	6. Pre-send balance check (re-read each instalment of each Sales Invoice):
 	     all paid                                                       -> Cancelled
-	     any balance changed                                            -> re-rendered, back to Pending Approval
+	     any balance changed: paid lines dropped, stage re-picked; re-rendered and sent,
+	     or back to Pending Approval if the message was edited by hand
 	7. Kill switch re-read right before handing off
 	8. dry_run: log payload only and mark Sent (is_dry_run = 1); otherwise queue the email
 """
@@ -100,14 +101,25 @@ def pre_send_check(draft) -> PreSendResult:
 	return PreSendResult(total=total, changed=changed, all_paid=total <= 0, current=current)
 
 
-def refresh_draft_after_change(draft, check: PreSendResult) -> bool:
-	"""Drop paid instalments and update amounts after a balance change.
+REFRESH_SEND = "send"
+REFRESH_REAPPROVE = "reapprove"
+REFRESH_CANCELLED = "cancelled"
 
-	If nobody edited the subject or body by hand, the message is re-rendered from
-	its template with the new amounts and the draft stays Approved, so it is sent
-	in this same run (returns True). A hand-edited message cannot be re-rendered
-	safely, so that draft goes back to Pending Approval (returns False).
+
+def refresh_draft_after_change(draft, check: PreSendResult) -> str:
+	"""Drop paid instalments, update amounts and re-pick the stage after a balance change.
+
+	The reminder records of paid lines are released, and the draft's stage becomes the
+	most advanced stage among the lines it still reminds about. If none of those lines
+	is left, the draft is cancelled (returns "cancelled"): the remaining lines were
+	already reminded at their stage.
+
+	If nobody edited the subject or body by hand, the message is re-rendered from its
+	template with the new amounts and stage, and the draft stays Approved, so it is sent
+	in this same run (returns "send"). A hand-edited message cannot be re-rendered safely,
+	so that draft goes back to Pending Approval (returns "reapprove").
 	"""
+	from due_nudge import reminders
 	from due_nudge.aging import CustomerAging, days_overdue
 
 	as_of = getdate()
@@ -135,16 +147,35 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> bool:
 				"outstanding_amount": row.outstanding_amount,
 			}
 		)
-	old_total = draft.total_outstanding
+	reminders.cancel_lines(draft.name, {reminders.line_key(line) for line in aging.invoices})
+	best = reminders.stage_of_draft(draft.name)
+	old_total, old_stage = draft.total_outstanding, draft.stage
+	summary = (
+		f"Balances changed after approval: total {flt(old_total, 2)} → {aging.total_outstanding}, "
+		f"{len(keep)} line(s) still due."
+	)
+	if not best:
+		drafts.set_system_status(
+			draft.name,
+			CANCELLED,
+			f"{summary} The instalments this reminder was for are paid; the others were already reminded at their stage.",
+		)
+		return REFRESH_CANCELLED
+
 	draft.set("invoices", keep)
 	draft.total_outstanding = aging.total_outstanding
 	draft.max_days_overdue = aging.key_days
+	draft.stage, draft.rule = best.stage, best.rule
+	if draft.stage != old_stage:
+		summary += f" Stage {old_stage} → {draft.stage}."
 	send_now = bool(draft.email_template) and not draft.body_edited
 	if send_now:
-		contact_name = drafts.resolve_recipients(draft.customer, guards.get_profile(draft.customer))[2]
-		draft.subject, draft.body = drafts.render_email(
-			draft.email_template, aging, draft.stage, contact_name
+		template = (
+			frappe.db.get_value("Collection Rule", draft.rule, "email_template") or draft.email_template
 		)
+		draft.email_template = template
+		contact_name = drafts.resolve_recipients(draft.customer, guards.get_profile(draft.customer))[2]
+		draft.subject, draft.body = drafts.render_email(template, aging, draft.stage, contact_name)
 	else:
 		draft.approved_by = None
 		draft.approved_on = None
@@ -152,21 +183,17 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> bool:
 	draft.flags.ignore_permissions = True
 	draft.save()
 
-	summary = (
-		f"Balances changed after approval: total {flt(old_total, 2)} → {draft.total_outstanding}, "
-		f"{len(keep)} line(s) still due."
-	)
 	if send_now:
 		draft.add_comment(
 			"Info", f"{summary} Message re-rendered from the template and sent without re-approval."
 		)
-		return True
+		return REFRESH_SEND
 	drafts.set_system_status(
 		draft.name,
 		PENDING_APPROVAL,
 		f"{summary} The message was edited by hand, so it was not re-rendered; please update and re-approve.",
 	)
-	return False
+	return REFRESH_REAPPROVE
 
 
 # ------------------------------------------------------------------ send one draft
@@ -234,8 +261,12 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 	if check.all_paid:
 		drafts.set_system_status(draft.name, CANCELLED, "All invoices are paid; nothing to chase")
 		return SendResult(OUTCOME_CANCELLED, "All invoices paid")
-	if check.changed and not refresh_draft_after_change(draft, check):
-		return SendResult(OUTCOME_REAPPROVAL, "Balances changed and the message was edited by hand")
+	if check.changed:
+		refreshed = refresh_draft_after_change(draft, check)
+		if refreshed == REFRESH_CANCELLED:
+			return SendResult(OUTCOME_CANCELLED, "Reminder lines paid")
+		if refreshed == REFRESH_REAPPROVE:
+			return SendResult(OUTCOME_REAPPROVAL, "Balances changed and the message was edited by hand")
 
 	drafts.set_system_status(draft.name, SENDING, None, last_attempt_on=now)
 	payload = build_email_payload(draft, settings)
