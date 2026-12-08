@@ -9,7 +9,7 @@
  "field_order": [
   "enabled",
   "stage_name",
-  "customer_group",
+  "applies_to_group",
   "days_offset",
   "cb1",
   "channel",
@@ -38,12 +38,12 @@
    "reqd": 1
   },
   {
-   "description": "Leave empty to apply to all groups. Rules for the most specific group win.",
-   "fieldname": "customer_group",
+   "description": "Leave empty for a rule that applies to every customer. A rule for a group (and its sub-groups) replaces a general or parent-group rule with the same stage name or days offset; the other general rules still apply.",
+   "fieldname": "applies_to_group",
    "fieldtype": "Link",
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "Customer Group",
+   "label": "Applies to Customer Group",
    "options": "Customer Group"
   },
   {
@@ -107,7 +107,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 09:18:48.293070",
+ "modified": "2026-12-08 09:56:23.421799",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Rule",
@@ -141,7 +141,7 @@
  ],
  "row_format": "Dynamic",
  "rows_threshold_for_grid_search": 20,
- "search_fields": "stage_name,customer_group,days_offset",
+ "search_fields": "stage_name,applies_to_group,days_offset",
  "show_title_field_in_link": 1,
  "sort_field": "days_offset",
  "sort_order": "ASC",

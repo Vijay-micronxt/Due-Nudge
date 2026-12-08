@@ -46,6 +46,7 @@ class DueNudgeTestCase(FrappeTestCase):
 		clear_caches()
 		frappe.db.delete("Collection Rule")
 		frappe.db.delete("Collection Group Default")
+		frappe.db.delete("Collection Currency Limit")
 		set_settings(
 			enabled=1,
 			kill_switch=0,
@@ -56,7 +57,6 @@ class DueNudgeTestCase(FrappeTestCase):
 			quiet_hours_end=None,
 			holiday_list=None,
 			daily_cap_per_customer=1,
-			high_value_threshold=0,
 			minimum_outstanding=0,
 			draft_expiry_days=7,
 			executives_can_approve=1,
@@ -84,6 +84,24 @@ def get_company() -> str:
 def set_settings(**values):
 	"""Write settings directly (bypasses controller side effects)."""
 	frappe.db.set_single_value("Collection Settings", values)
+	clear_caches()
+
+
+def set_currency_limit(currency: str | None = None, high_value_threshold=0, auto_send_max_amount=0):
+	"""Add a row to Collection Settings' amount limits (default: the test company's currency)."""
+	currency = currency or frappe.get_cached_value("Company", get_company(), "default_currency")
+	frappe.get_doc(
+		{
+			"doctype": "Collection Currency Limit",
+			"parent": "Collection Settings",
+			"parenttype": "Collection Settings",
+			"parentfield": "currency_limits",
+			"idx": 1 + frappe.db.count("Collection Currency Limit"),
+			"currency": currency,
+			"high_value_threshold": high_value_threshold,
+			"auto_send_max_amount": auto_send_max_amount,
+		}
+	).db_insert()
 	clear_caches()
 
 
@@ -295,7 +313,7 @@ def make_rule(stage: str, offset: int, group: str | None = None, **kw) -> str:
 			"enabled": 1,
 			"stage_name": stage,
 			"days_offset": offset,
-			"customer_group": group,
+			"applies_to_group": group,
 			"channel": "Email",
 			"email_template": DEFAULT_EMAIL_TEMPLATE,
 			**kw,

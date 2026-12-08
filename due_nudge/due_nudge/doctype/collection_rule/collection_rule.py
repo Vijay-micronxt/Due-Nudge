@@ -10,6 +10,11 @@ from due_nudge.constants import CHANNEL_EMAIL
 
 class CollectionRule(Document):
 	def validate(self):
+		from due_nudge.rules import is_root_group
+
+		# A rule on the top of the group tree is a general rule (To-Do 13).
+		if self.applies_to_group and is_root_group(self.applies_to_group):
+			self.applies_to_group = None
 		if self.channel == CHANNEL_EMAIL and not self.email_template:
 			frappe.throw(_("Email Template is required for the Email channel."))
 		if self.email_template:
@@ -26,7 +31,7 @@ class CollectionRule(Document):
 			"Collection Rule",
 			{
 				"stage_name": self.stage_name,
-				"customer_group": self.customer_group or ("is", "not set"),
+				"applies_to_group": self.applies_to_group or ("is", "not set"),
 				"name": ("!=", self.name or ""),
 			},
 			"name",
@@ -34,7 +39,7 @@ class CollectionRule(Document):
 		if other:
 			frappe.throw(
 				_("Stage name {0} is already used by rule {1} for {2}.").format(
-					frappe.bold(self.stage_name), other, self.customer_group or _("all customer groups")
+					frappe.bold(self.stage_name), other, self.applies_to_group or _("all customer groups")
 				)
 			)
 
@@ -46,7 +51,7 @@ class CollectionRule(Document):
 			"channel": self.channel,
 			"days_offset": self.days_offset,
 			"priority": self.priority or 0,
-			"customer_group": self.customer_group or ("is", "not set"),
+			"applies_to_group": self.applies_to_group or ("is", "not set"),
 			"name": ("!=", self.name or ""),
 		}
 		other = frappe.db.get_value("Collection Rule", filters, "name")

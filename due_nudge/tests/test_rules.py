@@ -9,7 +9,7 @@ def R(name, offset, group=None, priority=0, threshold=0):
 		name=name,
 		stage_name=name,
 		days_offset=offset,
-		customer_group=group,
+		applies_to_group=group,
 		priority=priority,
 		amount_threshold=threshold,
 		channel="Email",
@@ -54,7 +54,7 @@ class TestRuleMatching(DueNudgeTestCase):
 			rules.match_rule(rule_list, lineage, 15, 100)["name"], "vip7"
 		)  # d15 replaced by name
 		self.assertEqual(rules.match_rule(rule_list, lineage, 16, 100)["stage_name"], "d15")
-		self.assertEqual(rules.match_rule(rule_list, lineage, 16, 100)["customer_group"], "VIP")
+		self.assertEqual(rules.match_rule(rule_list, lineage, 16, 100)["applies_to_group"], "VIP")
 		# A different group gets the general rules only.
 		self.assertEqual(rules.match_rule(rule_list, ["Retail", "All"], 8, 100)["name"], "d7")
 

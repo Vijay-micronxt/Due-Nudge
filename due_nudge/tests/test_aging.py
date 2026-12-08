@@ -11,6 +11,7 @@ from due_nudge.tests.utils import (
 	make_invoice,
 	make_rule,
 	pay_invoice,
+	set_currency_limit,
 	set_settings,
 )
 
@@ -282,7 +283,7 @@ class TestAgingScan(DueNudgeTestCase):
 	def test_high_value_escalation_recorded(self):
 		customer = make_customer()
 		make_invoice(customer, 90000, days_overdue=10)
-		set_settings(high_value_threshold=50000)
+		set_currency_limit(high_value_threshold=50000)
 		self.run_scan()
 		draft = frappe.get_doc("Collection Draft", drafts_for(customer)[0].name)
 		self.assertIn("high-value", draft.approval_reasons)

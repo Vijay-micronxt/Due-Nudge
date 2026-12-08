@@ -44,3 +44,30 @@ class TestCollectionRule(DueNudgeTestCase):
 
 	def test_offset_range(self):
 		self.assertRaises(frappe.ValidationError, make_rule, "far", 5000)
+
+	def test_rule_on_top_group_is_saved_as_general(self):
+		from due_nudge.tests.utils import make_rule
+
+		name = make_rule("Top", 9, group="All Customer Groups")
+		self.assertIsNone(frappe.db.get_value("Collection Rule", name, "applies_to_group"))
+
+	def test_patch_moves_group_and_clears_top_group(self):
+		from due_nudge.patches.v1_0 import rename_rule_group_field
+		from due_nudge.tests.utils import ensure_customer_group, make_rule
+
+		group = ensure_customer_group("_DN Patch Group")
+		kept = make_rule("Kept", 11, group=group)
+		top = make_rule("Top2", 12)
+		frappe.db.set_value("Collection Rule", top, "applies_to_group", "All Customer Groups")
+		old_group = ensure_customer_group("_DN Patch Old Group")
+		moved = make_rule("Moved", 13)
+		if frappe.db.has_column("Collection Rule", "customer_group"):
+			frappe.db.set_value(
+				"Collection Rule", {"name": ["in", [kept, moved]]}, "customer_group", old_group
+			)
+		rename_rule_group_field.execute()
+		# A value already in the new field is kept; an empty one gets the old value.
+		self.assertEqual(frappe.db.get_value("Collection Rule", kept, "applies_to_group"), group)
+		if frappe.db.has_column("Collection Rule", "customer_group"):
+			self.assertEqual(frappe.db.get_value("Collection Rule", moved, "applies_to_group"), old_group)
+		self.assertIsNone(frappe.db.get_value("Collection Rule", top, "applies_to_group"))

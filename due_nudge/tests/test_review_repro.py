@@ -231,7 +231,6 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			doc.save()
 
-	@unittest.expectedFailure
 	def test_todo13_blank_rule_group_stays_blank(self):
 		group = ensure_customer_group("_DN Default Leaf")
 		old = frappe.defaults.get_global_default("customer_group")
@@ -240,16 +239,14 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 			rule = frappe.get_doc("Collection Rule", make_rule("Overdue 7", 7))
 		finally:
 			frappe.defaults.set_global_default("customer_group", old)
-		self.assertFalse(rule.customer_group, f"blank group was filled with {rule.customer_group}")
+		self.assertFalse(rule.applies_to_group, f"blank group was filled with {rule.applies_to_group}")
 
-	@unittest.expectedFailure
 	def test_todo14_collections_roles_can_read_erpnext_records(self):
 		user = make_exec_user("dn.review.only.exec@example.com")
 		for doctype in ("Customer", "Customer Group", "Holiday List", "Sales Invoice", "Contact"):
 			self.assertTrue(frappe.has_permission(doctype, "read", user=user), doctype)
 		self.assertTrue(frappe.has_permission("Customer Collection Profile", "create", user=user))
 
-	@unittest.expectedFailure
 	def test_todo15_migrate_does_not_restore_removed_approval(self):
 		from due_nudge.setup.install import ensure_workflow
 
@@ -264,7 +261,6 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 			[t for t in wf.transitions if t.action == "Approve" and t.allowed == "Collections Executive"]
 		)
 
-	@unittest.expectedFailure
 	def test_todo17_wrong_field_in_invoice_loop_is_an_error(self):
 		tpl = frappe.get_doc(
 			{
@@ -282,19 +278,12 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 		events = frappe.get_hooks("scheduler_events")
 		self.assertIn("due_nudge.aging.scheduled_scan", events.get("daily_long", []))
 
-	@unittest.expectedFailure
 	def test_todo38_bulk_reject_from_list(self):
 		name = self._draft()
-		from unittest.mock import patch
-
-		from frappe.model.workflow import bulk_workflow_approval
-
-		# Frappe's bulk action commits or rolls back the whole transaction; keep the test isolated.
-		with patch.object(frappe.db, "commit"), patch.object(frappe.db, "rollback"):
-			bulk_workflow_approval(frappe.as_json([name]), "Collection Draft", "Reject")
+		result = drafts.reject_drafts(frappe.as_json([name]), "Customer paid by cheque")
+		self.assertEqual(result["rejected"], [name])
 		self.assertEqual(frappe.db.get_value("Collection Draft", name, "status"), "Cancelled")
 
-	@unittest.expectedFailure
 	def test_todo40_threshold_knows_currency(self):
 		import inspect
 

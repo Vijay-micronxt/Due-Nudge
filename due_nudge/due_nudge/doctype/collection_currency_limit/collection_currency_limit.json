@@ -1,0 +1,54 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-08 10:00:19.996255",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "currency",
+  "high_value_threshold",
+  "auto_send_max_amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Currency",
+   "options": "Currency",
+   "reqd": 1
+  },
+  {
+   "description": "Drafts above this amount always need manual approval. 0 = off.",
+   "fieldname": "high_value_threshold",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "High Value Threshold",
+   "options": "currency"
+  },
+  {
+   "description": "Semi-auto: drafts above this amount need approval (used from Phase 5).",
+   "fieldname": "auto_send_max_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Auto Send Max Amount",
+   "options": "currency"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-08 10:00:19.996255",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Collection Currency Limit",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

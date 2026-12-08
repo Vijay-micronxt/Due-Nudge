@@ -169,3 +169,23 @@ class TestCollectionDraft(DueNudgeTestCase):
 	def test_manager_has_no_delete_permission(self):
 		user = make_exec_user("dn.mgr.del@example.com", "Collections Manager")
 		self.assertFalse(frappe.has_permission("Collection Draft", "delete", user=user))
+
+	def test_reject_drafts_with_one_reason_reports_what_failed(self):
+		from due_nudge.drafts import reject_drafts, set_system_status
+
+		other = make_customer()
+		make_invoice(other, 500, days_overdue=10)
+		aging.run_scan(triggered_by="Manual")
+		sent = drafts_for(other)[0].name
+		set_system_status(sent, SENT, "test", is_dry_run=1)
+		result = reject_drafts([self.draft.name, sent], "Duplicate contact")
+		self.assertEqual(result["rejected"], [self.draft.name])
+		self.assertEqual([f["name"] for f in result["failed"]], [sent])
+		doc = frappe.get_doc("Collection Draft", self.draft.name)
+		self.assertEqual((doc.status, doc.rejection_reason), (CANCELLED, "Duplicate contact"))
+		self.assertEqual(frappe.db.get_value("Collection Draft", sent, "status"), SENT)
+
+	def test_reject_drafts_needs_a_reason(self):
+		from due_nudge.drafts import reject_drafts
+
+		self.assertRaises(frappe.ValidationError, reject_drafts, [self.draft.name], "  ")

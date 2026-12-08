@@ -30,7 +30,7 @@ from due_nudge.constants import CHANNEL_EMAIL
 RULE_FIELDS = (
 	"name",
 	"stage_name",
-	"customer_group",
+	"applies_to_group",
 	"days_offset",
 	"priority",
 	"channel",
@@ -71,10 +71,10 @@ def rule_set_for(rules: Sequence[dict], lineage: Iterable[str]) -> list[dict]:
 	A group rule replaces a rule from a higher level with the same stage name or the
 	same days offset; every other higher-level rule still applies (D-3).
 	"""
-	effective = [r for r in rules if is_root_group(r.get("customer_group"))]
+	effective = [r for r in rules if is_root_group(r.get("applies_to_group"))]
 	levels = [g for g in lineage if not is_root_group(g)]
 	for level in reversed(levels):  # most distant ancestor first, own group last
-		level_rules = [r for r in rules if r.get("customer_group") == level]
+		level_rules = [r for r in rules if r.get("applies_to_group") == level]
 		if not level_rules:
 			continue
 		names = {r.get("stage_name") for r in level_rules}

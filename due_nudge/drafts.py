@@ -10,7 +10,7 @@ import json
 from typing import TYPE_CHECKING
 
 import frappe
-from frappe.utils import add_days, escape_html, flt, fmt_money, formatdate, now_datetime
+from frappe.utils import add_days, escape_html, flt, fmt_money, formatdate, getdate, now_datetime
 
 from due_nudge import approval, reminders
 from due_nudge.constants import (
@@ -226,6 +226,58 @@ def unknown_template_variables(template_name: str) -> list[str]:
 	return sorted(unknown)
 
 
+def render_strict(source: str, context: dict, template_name: str = "") -> str:
+	"""Render with StrictUndefined: any unknown name or field is an error, never literal text.
+
+	Covers what the variable check cannot see, such as a wrong field inside the
+	invoice loop (``{{ i.amount_due }}``) (To-Do 17).
+	"""
+	from jinja2 import StrictUndefined, TemplateError
+
+	try:
+		jenv = frappe.get_jenv().overlay(undefined=StrictUndefined)
+		return jenv.from_string(source or "").render(context)
+	except TemplateError as e:
+		frappe.throw(
+			frappe._("Email Template {0} cannot be rendered: {1}").format(template_name, e),
+			TemplateVariableError,
+		)
+
+
+def sample_aging() -> CustomerAging:
+	"""Made-up data, only for checking that a template renders."""
+	from due_nudge.aging import CustomerAging
+
+	company = frappe.defaults.get_global_default("company") or "Sample Company"
+	currency = (
+		frappe.get_cached_value("Company", company, "default_currency")
+		if frappe.db.exists("Company", company)
+		else "INR"
+	)
+	today = getdate()
+	line = {
+		"sales_invoice": "SINV-SAMPLE-0001",
+		"schedule_row": "",
+		"payment_term": "Sample term",
+		"posting_date": add_days(today, -40),
+		"due_date": add_days(today, -10),
+		"days_overdue": 10,
+		"grand_total": 1000.0,
+		"outstanding_amount": 600.0,
+		"ledger_outstanding": 1000.0,
+		"credit_applied": 400.0,
+	}
+	return CustomerAging(
+		customer="Sample Customer",
+		customer_name="Sample Customer",
+		customer_group=None,
+		company=company,
+		currency=currency or "INR",
+		as_of=today,
+		invoices=[line],
+	)
+
+
 def validate_template(template_name: str) -> None:
 	unknown = unknown_template_variables(template_name)
 	if unknown:
@@ -235,6 +287,13 @@ def validate_template(template_name: str) -> None:
 			),
 			TemplateVariableError,
 		)
+	# A trial render with sample data catches wrong fields inside loops and conditions.
+	template = frappe.get_doc("Email Template", template_name)
+	aging = sample_aging()
+	render_strict(template.subject, build_context(aging, "Sample stage", "Sample", html=False), template_name)
+	render_strict(
+		template.response_, build_context(aging, "Sample stage", "Sample", html=True), template_name
+	)
 
 
 def render_email(
@@ -242,8 +301,12 @@ def render_email(
 ) -> tuple[str, str]:
 	validate_template(template_name)
 	template = frappe.get_doc("Email Template", template_name)
-	subject = frappe.render_template(template.subject, build_context(aging, stage, contact_name, html=False))
-	body = frappe.render_template(template.response_, build_context(aging, stage, contact_name, html=True))
+	subject = render_strict(
+		template.subject, build_context(aging, stage, contact_name, html=False), template_name
+	)
+	body = render_strict(
+		template.response_, build_context(aging, stage, contact_name, html=True), template_name
+	)
 	return subject.strip(), body
 
 
@@ -351,6 +414,7 @@ def create_draft(
 		rule=rule,
 		lineage=lineage,
 		total_outstanding=aging.total_outstanding,
+		currency=aging.currency,
 		customer=aging.customer,
 	)
 	draft.approval_mode = decision.mode
@@ -417,6 +481,42 @@ def reject_draft(draft: str, reason: str, action: str = "Reject"):
 
 	set_cancel_reason(draft, reason)
 	return apply_workflow(frappe.get_doc("Collection Draft", draft), action)
+
+
+# Workflow action that ends a draft in each status, for bulk rejection from the list.
+END_ACTION = {DRAFT: "Cancel", PENDING_APPROVAL: "Reject", APPROVED: "Cancel", FAILED: "Cancel"}
+
+
+@frappe.whitelist()
+def reject_drafts(names, reason: str) -> dict:
+	"""Reject (Pending Approval) or cancel (other open states) several drafts with one reason.
+
+	Used by the list view (To-Do 38): Frappe's own bulk workflow actions cannot ask
+	for the reason the controller requires. Each draft goes through the workflow
+	separately, with the user's own permissions; one failing does not stop the rest.
+	"""
+	names = frappe.parse_json(names) if isinstance(names, str) else list(names or [])
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(frappe._("A reason is required."))
+	done: list[str] = []
+	failed: list[dict] = []
+	for name in names:
+		frappe.db.savepoint("dn_reject")
+		try:
+			status = frappe.db.get_value("Collection Draft", name, "status")
+			action = END_ACTION.get(status)
+			if not action:
+				frappe.throw(
+					frappe._("A draft in status {0} cannot be rejected or cancelled.").format(status)
+				)
+			reject_draft(name, reason, action)
+			done.append(name)
+		except Exception as e:
+			frappe.db.rollback(save_point="dn_reject")
+			frappe.clear_last_message()
+			failed.append({"name": name, "error": frappe.utils.strip_html(str(e))})
+	return {"rejected": done, "failed": failed}
 
 
 def payload_json(data: dict) -> str:

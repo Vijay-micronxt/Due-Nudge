@@ -5,6 +5,10 @@ Precedence (most specific wins):
 
 Then hard escalations force Manual regardless of the resolved mode.
 
+Amount limits are per currency (To-Do 40): Collection Settings has one row per
+currency, and a draft is compared with the row for its own currency, never
+converted. A draft in a currency with no row needs manual approval in every mode.
+
 Phase 1: only Manual is active. If Semi-auto or Autopilot is resolved, the
 decision still records it, but ``requires_approval`` stays True until Phase 5.
 """
@@ -63,6 +67,14 @@ def group_default_mode(settings, lineage: Iterable[str]) -> str | None:
 	return None
 
 
+def currency_limits(settings, currency: str | None):
+	"""The settings row of amount limits for a currency, or None."""
+	for row in settings.get("currency_limits") or []:
+		if row.get("currency") == currency:
+			return row
+	return None
+
+
 def hard_escalations(
 	*,
 	profile=None,
@@ -100,6 +112,7 @@ def decide(
 	rule=None,
 	lineage: Iterable[str] = (),
 	total_outstanding: float = 0,
+	currency: str | None = None,
 	customer: str | None = None,
 ) -> ApprovalDecision:
 	mode, source = resolve_mode(
@@ -110,12 +123,16 @@ def decide(
 	)
 	decision = ApprovalDecision(mode=mode, source=source)
 
+	limits = currency_limits(settings, currency)
 	escalations = hard_escalations(
 		profile=profile,
 		total_outstanding=total_outstanding,
-		high_value_threshold=settings.get("high_value_threshold"),
+		high_value_threshold=limits.get("high_value_threshold") if limits else 0,
 		customer=customer,
 	)
+	if not limits and mode != MANUAL:
+		# Amounts in another currency cannot be compared with these limits.
+		escalations.append(f"No amount limits for {currency or 'this currency'} in Collection Settings")
 	if escalations:
 		decision.reasons.extend(escalations)
 		decision.requires_approval = True

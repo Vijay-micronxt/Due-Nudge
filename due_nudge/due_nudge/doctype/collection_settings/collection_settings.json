@@ -15,8 +15,7 @@
   "block_self_approval_of_edits",
   "executives_can_approve",
   "sb_thresholds",
-  "high_value_threshold",
-  "auto_send_max_amount",
+  "currency_limits",
   "cb_thresholds",
   "minimum_outstanding",
   "sb_limits",
@@ -33,7 +32,8 @@
   "sb_status",
   "last_scan_on",
   "cb_status",
-  "last_run"
+  "last_run",
+  "installed_workflow_rows"
  ],
  "fields": [
   {
@@ -89,16 +89,11 @@
    "label": "Thresholds"
   },
   {
-   "description": "Customers whose total outstanding exceeds this always need manual approval. 0 = off.",
-   "fieldname": "high_value_threshold",
-   "fieldtype": "Currency",
-   "label": "High Value Threshold"
-  },
-  {
-   "description": "Semi-auto: drafts above this amount need approval (used from Phase 5).",
-   "fieldname": "auto_send_max_amount",
-   "fieldtype": "Currency",
-   "label": "Auto Send Max Amount"
+   "description": "Amounts are compared in the draft's own currency. A draft in a currency with no row here needs manual approval in every mode.",
+   "fieldname": "currency_limits",
+   "fieldtype": "Table",
+   "label": "Amount Limits by Currency",
+   "options": "Collection Currency Limit"
   },
   {
    "fieldname": "cb_thresholds",
@@ -213,13 +208,22 @@
    "fieldname": "executives_can_approve",
    "fieldtype": "Check",
    "label": "Collections Executives Can Approve"
+  },
+  {
+   "description": "Workflow states and transitions Due Nudge has installed; a row removed on this site is not added again.",
+   "fieldname": "installed_workflow_rows",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "Installed Workflow Rows",
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 09:31:38.878557",
+ "modified": "2026-12-08 10:00:19.996255",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Settings",

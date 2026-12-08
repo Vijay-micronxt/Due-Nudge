@@ -124,7 +124,11 @@ class CollectionDraft(Document):
 		if self.status != CANCELLED or before.status == CANCELLED:
 			return
 		if not (self.rejection_reason or "").strip():
-			frappe.throw(_("A reason is required to reject or cancel a draft."))
+			frappe.throw(
+				_(
+					"A reason is required to reject or cancel a draft. In the list, use Actions > Reject / Cancel with reason."
+				)
+			)
 		self.cancelled_by = frappe.session.user
 		self.cancelled_on = now_datetime()
 

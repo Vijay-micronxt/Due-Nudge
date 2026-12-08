@@ -63,7 +63,9 @@ DEFAULT_TEMPLATE_BODY = """<p>Dear {{ contact_name or customer_name }},</p>
 
 
 def after_install() -> None:
+	set_default_quiet_hours(force=True)
 	setup()
+	grant_erpnext_read_permissions()
 
 
 def after_migrate() -> None:
@@ -84,6 +86,33 @@ def setup() -> None:
 SETTINGS_DEFAULTS = {
 	"executives_can_approve": 1,  # D-6
 }
+
+
+# Frappe fills a Time field's default with the time of install, not the value in the
+# DocType, so a new site got a zero-length quiet window (no quiet hours) (To-Do 44).
+QUIET_HOURS_DEFAULT = ("20:00:00", "09:00:00")
+
+
+def has_zero_length_quiet_hours(start, end) -> bool:
+	"""Both times set and less than a minute apart: the install-time value, not a real window."""
+	from frappe.utils import get_time, time_diff_in_seconds
+
+	if not start or not end:
+		return False
+	return abs(time_diff_in_seconds(str(get_time(end)), str(get_time(start)))) < 60
+
+
+def set_default_quiet_hours(force: bool = False) -> bool:
+	"""Set quiet hours to 20:00-09:00 on a fresh install, or where the window is zero-length."""
+	start = frappe.db.get_single_value("Collection Settings", "quiet_hours_start", cache=False)
+	end = frappe.db.get_single_value("Collection Settings", "quiet_hours_end", cache=False)
+	if not (force or has_zero_length_quiet_hours(start, end)):
+		return False
+	frappe.db.set_single_value(
+		"Collection Settings",
+		{"quiet_hours_start": QUIET_HOURS_DEFAULT[0], "quiet_hours_end": QUIET_HOURS_DEFAULT[1]},
+	)
+	return True
 
 
 def ensure_settings_defaults() -> None:
@@ -132,13 +161,40 @@ def ensure_workflow() -> None:
 		wf.save(ignore_permissions=True)
 
 
+def _state_key(state: str, role: str) -> str:
+	return f"state|{state}|{role}"
+
+
+def _transition_key(state: str, action: str, next_state: str, role: str) -> str:
+	return f"transition|{state}|{action}|{next_state}|{role}"
+
+
 def sync_workflow_rows(wf) -> bool:
-	"""Add missing states and transitions; drop retired ones. Other site changes are kept."""
+	"""Add workflow rows this app has never installed on the site; drop retired ones.
+
+	A row the app installed before and the site then removed (for example Approve
+	for Collections Executive) is not added back (To-Do 15). Installed rows are
+	recorded in Collection Settings. On the first run of this logic on an existing
+	site, the rows the app defines are recorded as installed without being added,
+	since earlier versions added them all on every migrate.
+	"""
+	import json
+
+	stored = frappe.db.get_single_value("Collection Settings", "installed_workflow_rows")
+	installed = set(json.loads(stored)) if stored else set()
+	bootstrap = not stored and not wf.is_new()
 	changed = False
+
+	def needs_adding(key: str) -> bool:
+		if key in installed:
+			return False
+		installed.add(key)
+		return not bootstrap
+
 	have_states = {(r.state, r.allow_edit) for r in wf.states}
 	for state, (_style, roles) in WORKFLOW_STATES.items():
 		for role in roles:
-			if (state, role) not in have_states:
+			if needs_adding(_state_key(state, role)) and (state, role) not in have_states:
 				wf.append("states", {"state": state, "doc_status": "0", "allow_edit": role})
 				changed = True
 
@@ -151,7 +207,10 @@ def sync_workflow_rows(wf) -> bool:
 	have = {(t.state, t.action, t.next_state, t.allowed) for t in wf.transitions}
 	for state, action, next_state, roles in WORKFLOW_TRANSITIONS:
 		for role in roles:
-			if (state, action, next_state, role) not in have:
+			if (
+				needs_adding(_transition_key(state, action, next_state, role))
+				and (state, action, next_state, role) not in have
+			):
 				wf.append(
 					"transitions",
 					{
@@ -163,7 +222,47 @@ def sync_workflow_rows(wf) -> bool:
 					},
 				)
 				changed = True
+
+	new_stored = json.dumps(sorted(installed))
+	if new_stored != stored:
+		frappe.db.set_single_value("Collection Settings", "installed_workflow_rows", new_stored)
 	return changed
+
+
+# ERPNext records the Collections roles must read (To-Do 14): drafts, rules and
+# profiles link to them, and the scan and the forms read them.
+ERPNEXT_READ_DOCTYPES = ("Customer", "Customer Group", "Holiday List", "Sales Invoice", "Contact")
+
+
+def grant_erpnext_read_permissions() -> list[tuple[str, str]]:
+	"""Give the Collections roles read access to ERPNext records, where they have none.
+
+	Runs once, on install and from a patch, not on every migrate, so a permission the
+	site later removes stays removed. Returns the (doctype, role) pairs granted.
+	"""
+	from frappe.permissions import add_permission, update_permission_property
+
+	granted = []
+	for doctype in ERPNEXT_READ_DOCTYPES:
+		if not frappe.db.exists("DocType", doctype):
+			continue
+		for role in (MGR, EXE):
+			custom = frappe.db.exists("Custom DocPerm", {"parent": doctype})
+			perm_doctype = "Custom DocPerm" if custom else "DocPerm"
+			row = frappe.db.get_value(
+				perm_doctype,
+				{"parent": doctype, "role": role, "permlevel": 0, "if_owner": 0},
+				["name", "read"],
+			)
+			if row and row[1]:
+				continue
+			if row and custom:
+				update_permission_property(doctype, role, 0, "read", 1)
+			else:
+				add_permission(doctype, role, 0, "read")
+			granted.append((doctype, role))
+		frappe.clear_cache(doctype=doctype)
+	return granted
 
 
 def ensure_default_email_template() -> None:
