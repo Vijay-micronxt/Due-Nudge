@@ -95,7 +95,7 @@ def create() -> dict:
 def create_bulk(invoices: int = 5000, per_customer: int = 10, worker: int = 0, workers: int = 1) -> dict:
 	"""Extra invoices for the performance case (TC-027), spread over D-1 to D-120.
 
-	Commits after each customer, so an interrupted run resumes where it stopped.
+	Commits after each invoice, so an interrupted run resumes where it stopped.
 	`worker`/`workers` split the customers between parallel processes.
 	"""
 	_check_site()
@@ -112,8 +112,9 @@ def create_bulk(invoices: int = 5000, per_customer: int = 10, worker: int = 0, w
 		wanted = min(per_customer, invoices - first)
 		have = frappe.db.count("Sales Invoice", {"customer": customer, "docstatus": 1})
 		for n in range(first + have, first + wanted):
-			make_invoice(customer, company, 500 + (n * 37) % 20000, 1 + (n * 7) % 120)
+			make_invoice(customer, company, 500 + (n * 37) % 20000, 1 + (n * 7) % 120, commit=True)
 			made += 1
+			frappe.db.commit()
 		frappe.db.commit()
 	total = frappe.db.count("Sales Invoice", {"customer": ("like", "DN Bulk %"), "docstatus": 1})
 	return {"created": made, "total": total}
@@ -223,7 +224,7 @@ def ensure_customer(name: str, group: str, email: str | None = "default") -> str
 	return customer.name
 
 
-def make_invoice(customer: str, company: str, amount: float, days_overdue: int):
+def make_invoice(customer: str, company: str, amount: float, days_overdue: int, commit: bool = False):
 	due = add_days(nowdate(), -days_overdue)
 	posting = add_days(nowdate(), -max(days_overdue, 0) - 15)
 	si = frappe.get_doc(
@@ -239,6 +240,8 @@ def make_invoice(customer: str, company: str, amount: float, days_overdue: int):
 		}
 	)
 	si.insert(ignore_permissions=True)
+	if commit:
+		frappe.db.commit()  # release the naming-series lock before the slower submit
 	si.submit()
 	return si.name
 
