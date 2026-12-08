@@ -31,6 +31,7 @@ frappe.ui.form.on("Collection Draft", {
 		});
 	},
 	refresh(frm) {
+		frm.add_custom_button(__("Tutorial"), () => frappe.set_route("due-nudge-tutorial"));
 		if (frm.doc.approval_reasons && ["Draft", "Pending Approval"].includes(frm.doc.status)) {
 			frm.dashboard.set_headline_alert(
 				frappe.utils.escape_html(frm.doc.approval_reasons).replace(/\n/g, "<br>"),

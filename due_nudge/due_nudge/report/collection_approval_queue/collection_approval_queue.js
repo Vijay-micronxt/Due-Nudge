@@ -26,4 +26,7 @@ frappe.query_reports["Collection Approval Queue"] = {
 		{ fieldname: "min_amount", label: __("Min Outstanding"), fieldtype: "Currency" },
 		{ fieldname: "max_amount", label: __("Max Outstanding"), fieldtype: "Currency" },
 	],
+	onload(report) {
+		report.page.add_inner_button(__("Tutorial"), () => frappe.set_route("due-nudge-tutorial"));
+	},
 };

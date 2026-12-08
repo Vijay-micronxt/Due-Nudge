@@ -23,6 +23,12 @@ bench --site <site> install-app due_nudge
 - Every draft needs manual approval (Semi-auto and Autopilot arrive in Phase 5).
 - The kill switch stops all sending, including Due Nudge emails already in the email queue.
 
+## Tutorial
+
+Collections staff can open **Due Nudge Tutorial** (`/app/due-nudge-tutorial`), also linked from Collection
+Settings, every Collection Draft and the Approval Queue. It explains the safety switches (with their live
+values), the daily approval flow, send-time checks, draft statuses, setup and common questions.
+
 ## Running tests
 
 ```bash

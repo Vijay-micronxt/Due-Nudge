@@ -1,0 +1,180 @@
+<div class="dn-tutorial">
+	<style>
+		.dn-tutorial { max-width: 860px; margin: 0 auto; padding: var(--padding-lg) var(--padding-md) 60px; line-height: 1.6; }
+		.dn-tutorial h2 { scroll-margin-top: 70px; font-size: var(--text-xl); margin-top: 2.2em; padding-top: 0.6em; border-top: 1px solid var(--border-color); }
+		.dn-tutorial h3 { font-size: var(--text-lg); margin-top: 1.4em; }
+		.dn-tutorial .dn-lead { font-size: var(--text-lg); color: var(--text-muted); }
+		.dn-tutorial .dn-status { margin: var(--margin-md) 0; display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; }
+		.dn-tutorial .dn-toc { background: var(--subtle-fg); border-radius: var(--border-radius-md); padding: var(--padding-md) var(--padding-lg); }
+		.dn-tutorial .dn-toc ol { margin: 0; padding-left: 1.2em; columns: 2; }
+		.dn-tutorial .dn-note { border-left: 3px solid var(--blue-500); background: var(--subtle-fg); padding: 10px 14px; margin: 1em 0; border-radius: 0 var(--border-radius) var(--border-radius) 0; }
+		.dn-tutorial .dn-warn { border-left-color: var(--orange-500); }
+		.dn-tutorial table { width: 100%; margin: 1em 0; border-collapse: collapse; }
+		.dn-tutorial th, .dn-tutorial td { border: 1px solid var(--border-color); padding: 6px 10px; vertical-align: top; }
+		.dn-tutorial th { background: var(--subtle-fg); font-weight: 600; }
+		.dn-tutorial ol.dn-steps > li { margin-bottom: 0.5em; }
+		@media (max-width: 640px) { .dn-tutorial .dn-toc ol { columns: 1; } }
+	</style>
+
+	<p class="dn-lead">
+		Due Nudge finds overdue and soon-due Sales Invoices, prepares a reminder email for each customer,
+		and sends it only after someone approves it. This page walks you through the daily work.
+	</p>
+
+	<div class="dn-status"></div>
+
+	<div class="dn-toc">
+		<b>On this page</b>
+		<ol>
+			<li><a href="#dn-safety">The safety switches</a></li>
+			<li><a href="#dn-day">Your day in five steps</a></li>
+			<li><a href="#dn-review">Reviewing a draft</a></li>
+			<li><a href="#dn-send">What happens at send time</a></li>
+			<li><a href="#dn-status">Draft statuses</a></li>
+			<li><a href="#dn-setup">Setup (Collections Manager)</a></li>
+			<li><a href="#dn-run">Reading a Collection Run</a></li>
+			<li><a href="#dn-faq">Common questions</a></li>
+		</ol>
+	</div>
+
+	<h2 id="dn-safety">1. The safety switches</h2>
+	<p>The badges at the top of this page show their current values. They are set in <b>Collection Settings</b>.</p>
+	<table>
+		<tr><th style="width: 22%">Switch</th><th>What it does</th></tr>
+		<tr><td><b>Enabled</b></td><td>Off: the daily scan does nothing and no drafts are made.</td></tr>
+		<tr><td><b>Dry Run</b></td><td>On (the default): an approved draft is marked <i>Sent</i> with <i>Dry Run</i> ticked, and the exact
+			email is saved on the draft, but <b>no email leaves the system</b>. Use it to practise and to check wording.</td></tr>
+		<tr><td><b>Kill Switch</b></td><td>On: <b>nothing is sent</b>, including emails already waiting in the email queue. The scan still
+			runs, so drafts keep coming in for review. Turn it off and sending resumes at the next hourly run.</td></tr>
+		<tr><td><b>Mode</b></td><td>In this version every draft needs a person to approve it (<i>Manual</i>), whatever mode is selected.</td></tr>
+	</table>
+
+	<h2 id="dn-day">2. Your day in five steps</h2>
+	<ol class="dn-steps">
+		<li><b>The scan runs by itself</b> once a day. A Collections Manager can also click <b>Run Scan Now</b> in
+			Collection Settings; the message links to the new Collection Run.</li>
+		<li><b>Open the Approval Queue</b> (button above). It lists drafts waiting for approval with customer, stage,
+			total, days overdue and why approval is needed. Filter by company, customer group, stage or amount.</li>
+		<li><b>Open a draft and check it</b>: the invoices, the amounts and the email text (see section 3).</li>
+		<li><b>Approve, Reject or Send Back</b> from the <b>Actions</b> menu at the top of the draft.</li>
+		<li><b>Sending runs every hour.</b> Approved drafts go out unless something stops them (see section 4).
+			Check the <i>Status Reason</i> on any draft that is still waiting.</li>
+	</ol>
+
+	<h2 id="dn-review">3. Reviewing a draft</h2>
+	<p>One draft covers <b>one customer, one company and one currency</b>. It lists every open instalment that is due
+		soon or overdue. An instalment is a line of the invoice&rsquo;s payment schedule; an invoice without a schedule is one
+		instalment due on its due date.</p>
+	<table>
+		<tr><th style="width: 22%">Section</th><th>What to look at</th></tr>
+		<tr><td><b>Stage</b></td><td>The reminder step reached by the most overdue instalment, for example <i>Overdue 7</i> or <i>Final</i>.</td></tr>
+		<tr><td><b>Invoices</b></td><td>Each row: invoice, due date, days overdue and outstanding. All figures come from ERPNext;
+			nobody types them.</td></tr>
+		<tr><td><b>Message</b></td><td>Recipients, CC, subject and body. Recipients are the customer&rsquo;s collections contact, or else
+			the primary contact. Other contacts are copied only if their profile row has <i>CC on email</i> ticked.</td></tr>
+		<tr><td><b>Approval</b></td><td><i>Approval Reasons</i> explains why the draft needs attention, for example a high value or a
+			customer marked <i>handle personally</i>.</td></tr>
+	</table>
+
+	<h3>Actions</h3>
+	<table>
+		<tr><th style="width: 22%">Action</th><th>Result</th></tr>
+		<tr><td><b>Approve</b></td><td>The draft becomes <i>Approved</i>, with your name and the time. It will be sent at the next hourly run.</td></tr>
+		<tr><td><b>Reject</b></td><td>You must give a reason. The draft becomes <i>Cancelled</i> and is never sent.</td></tr>
+		<tr><td><b>Send Back</b></td><td>Returns the draft to <i>Draft</i> so it can be reworked, then <b>Submit for Approval</b> again.</td></tr>
+		<tr><td><b>Cancel</b> (on an approved draft)</td><td>Stops it being sent. A reason is required.</td></tr>
+	</table>
+
+	<h3>Editing the text</h3>
+	<p>You can change the subject and body <b>before</b> approval. Every change is kept in the draft&rsquo;s history and the
+		draft is marked <i>Edited by Hand</i>. After approval the text is locked.</p>
+	<div class="dn-note">
+		Do not type amounts or dates into the email yourself. If a payment arrives after approval, Due Nudge rewrites an
+		unedited email with the new figures automatically, but a hand-edited email has to come back to you for approval.
+	</div>
+
+	<h2 id="dn-send">4. What happens at send time</h2>
+	<p>Right before sending, Due Nudge checks again:</p>
+	<table>
+		<tr><th style="width: 30%">Check</th><th>If it fails</th></tr>
+		<tr><td>Kill switch, quiet hours, holiday, daily limit per customer</td>
+			<td>The draft stays <i>Approved</i> with <i>Status Reason</i> "Waiting: ..." and is tried again at the next hourly run.</td></tr>
+		<tr><td>Customer marked <i>Do Not Contact</i></td><td>The draft is cancelled with the reason.</td></tr>
+		<tr><td>Invoice balances in ERPNext</td>
+			<td>Paid instalments are removed and part-paid ones updated. If everything is paid, the draft is cancelled: <b>a paid
+			invoice is never chased</b>. If amounts changed and the text was not edited by hand, it is updated and sent; if it was
+			edited, it goes back to <i>Pending Approval</i>.</td></tr>
+		<tr><td>The customer still has an email address</td><td>The draft becomes <i>Failed</i> with the reason.</td></tr>
+	</table>
+
+	<h2 id="dn-status">5. Draft statuses</h2>
+	<table>
+		<tr><th style="width: 22%">Status</th><th>Meaning</th></tr>
+		<tr><td>Draft</td><td>Sent back for rework; not yet waiting for approval.</td></tr>
+		<tr><td>Pending Approval</td><td>Waiting for a Collections Executive or Manager.</td></tr>
+		<tr><td>Approved</td><td>Will be sent at the next hourly run, unless a check makes it wait.</td></tr>
+		<tr><td>Sending</td><td>Being sent right now. If this lasts more than about half an hour, it is settled automatically.</td></tr>
+		<tr><td>Sent</td><td>Handed to the email queue, or logged only if <i>Dry Run</i> is ticked on the draft.</td></tr>
+		<tr><td>Failed</td><td>Could not be sent; see <i>Error</i>. A Collections Manager can <b>Retry</b> or <b>Cancel</b>.</td></tr>
+		<tr><td>Cancelled</td><td>Rejected or cancelled by a person (with a reason), or cancelled because the invoices were paid
+			or the customer must not be contacted.</td></tr>
+		<tr><td>Expired</td><td>Not sent in time (<i>Draft Expiry Days</i>), or replaced by a newer draft for a later stage.</td></tr>
+	</table>
+
+	<h2 id="dn-setup">6. Setup (Collections Manager)</h2>
+	<h3>Collection Settings</h3>
+	<ul>
+		<li><b>Quiet Hours Start / End</b> and <b>Holiday List</b>: when emails must not go out.</li>
+		<li><b>Daily Cap Per Customer</b>: the most reminders one customer gets in a day.</li>
+		<li><b>Minimum Outstanding</b>: customers owing less are skipped. <b>High Value Threshold</b>: larger totals are flagged for attention.</li>
+		<li><b>Draft Expiry Days</b>: unsent drafts older than this expire (0 turns expiry off).</li>
+		<li><b>Sender Email Account</b>: the account reminders are sent from (the default outgoing account if empty).</li>
+		<li><b>Block Approving Your Own Edits</b>: when ticked, a person who edited a draft&rsquo;s text cannot approve it.</li>
+	</ul>
+
+	<h3>Collection Rules: the reminder steps</h3>
+	<p>Each rule is one step, set by <b>Days Offset</b> from the due date: -3 is three days before, 0 is the due date,
+		7 is a week late. A customer gets the latest step that their most overdue instalment has reached, once per step.</p>
+	<table>
+		<tr><th>Stage Name</th><th>Days Offset</th><th>Typical use</th></tr>
+		<tr><td>Pre-due</td><td>-3</td><td>Friendly heads-up</td></tr>
+		<tr><td>Due</td><td>0</td><td>Due today</td></tr>
+		<tr><td>Overdue 7</td><td>7</td><td>First reminder</td></tr>
+		<tr><td>Overdue 15</td><td>15</td><td>Firmer reminder</td></tr>
+		<tr><td>Final</td><td>30</td><td>Final notice</td></tr>
+	</table>
+	<p>Leave <b>Customer Group</b> empty for rules that apply to everyone. A group that has its own rules uses only those,
+		so a group can have its own pace. When two rules have the same offset, the higher <b>Priority</b> wins. Each rule
+		uses an <b>Email Template</b>; the template may use only the fields Due Nudge provides, such as
+		<code>customer_name</code>, <code>invoice_table</code> and <code>total_outstanding_formatted</code>, and is checked
+		when the rule is saved.</p>
+
+	<h3>Customer Collection Profile: per customer</h3>
+	<ul>
+		<li><b>Collections Contact</b>: who receives the reminders (must have an email address). Without one, the customer&rsquo;s primary contact is used.</li>
+		<li><b>Other Contacts</b>: tick <i>CC on email</i> to copy someone.</li>
+		<li><b>Do Not Contact</b>: no reminders at all, or none by email.</li>
+		<li><b>Handle Personally</b>: drafts are flagged so you look at them closely.</li>
+	</ul>
+
+	<h2 id="dn-run">7. Reading a Collection Run</h2>
+	<p>Every scan creates a <b>Collection Run</b>. Its counts show how many invoices and customers were read, drafts
+		created and replaced, customers skipped and why, and errors. The <b>Log</b> has one line per customer with the result,
+		for example <i>Draft created</i>, <i>Already drafted</i> or <i>Skipped: no usable email</i>.
+		<i>Kill Switch Was On</i> is ticked if the scan ran while sending was stopped.</p>
+
+	<h2 id="dn-faq">8. Common questions</h2>
+	<h3>Why did customer X get no draft?</h3>
+	<p>Open the latest Collection Run and find the customer in the log. Usual reasons: the customer is disabled or marked
+		<i>Do Not Contact</i>; no contact with an email address; total below <i>Minimum Outstanding</i>; no reminder step
+		reached yet; or a draft for that step already exists. Invoices due more than a few days ahead are not read at all.</p>
+	<h3>I approved a draft but it has not gone out.</h3>
+	<p>Read its <i>Status Reason</i>. "Waiting: ..." means quiet hours, a holiday, the daily limit or the kill switch; it
+		goes out at the next allowed hourly run. If <i>Dry Run</i> is ticked on a Sent draft, dry-run mode was on.</p>
+	<h3>The draft came back to Pending Approval by itself.</h3>
+	<p>A payment changed the amounts after approval and the text had been edited by hand. Check the new figures and approve again.</p>
+	<h3>The customer paid. Will they still get the email?</h3>
+	<p>No. Balances are checked right before sending; a fully paid draft is cancelled with the reason.</p>
+	<h3>I made a mistake in an approved draft.</h3>
+	<p>Use <b>Cancel</b> with a reason. The next scan makes a new draft for the same step if the invoice is still open.</p>
+</div>

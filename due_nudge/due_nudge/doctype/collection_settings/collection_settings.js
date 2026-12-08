@@ -27,6 +27,7 @@ frappe.ui.form.on("Collection Settings", {
 				});
 			});
 		}
+		frm.add_custom_button(__("Tutorial"), () => frappe.set_route("due-nudge-tutorial"));
 		frm.add_custom_button(__("Approval Queue"), () =>
 			frappe.set_route("query-report", "Collection Approval Queue")
 		);
