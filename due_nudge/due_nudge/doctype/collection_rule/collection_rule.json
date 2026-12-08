@@ -1,0 +1,151 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "format:RULE-{####}",
+ "creation": "2026-12-08 09:18:48.293070",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "stage_name",
+  "customer_group",
+  "days_offset",
+  "cb1",
+  "channel",
+  "email_template",
+  "priority",
+  "sb_approval",
+  "approval_mode",
+  "cb2",
+  "amount_threshold"
+ ],
+ "fields": [
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Enabled"
+  },
+  {
+   "description": "For example: Pre-due, Due today, +7 days.",
+   "fieldname": "stage_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Stage Name",
+   "reqd": 1
+  },
+  {
+   "description": "Leave empty to apply to all groups. Rules for the most specific group win.",
+   "fieldname": "customer_group",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Customer Group",
+   "options": "Customer Group"
+  },
+  {
+   "description": "Days after the due date. Negative = before due (e.g. -3 = three days before).",
+   "fieldname": "days_offset",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Days Offset",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Email",
+   "fieldname": "channel",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Channel",
+   "options": "Email",
+   "reqd": 1
+  },
+  {
+   "fieldname": "email_template",
+   "fieldtype": "Link",
+   "label": "Email Template",
+   "mandatory_depends_on": "eval:doc.channel=='Email'",
+   "options": "Email Template"
+  },
+  {
+   "default": "0",
+   "description": "Breaks ties between rules with the same offset. Higher wins.",
+   "fieldname": "priority",
+   "fieldtype": "Int",
+   "label": "Priority"
+  },
+  {
+   "fieldname": "sb_approval",
+   "fieldtype": "Section Break",
+   "label": "Approval and Amount"
+  },
+  {
+   "description": "Leave empty to inherit from the customer group or global default.",
+   "fieldname": "approval_mode",
+   "fieldtype": "Select",
+   "label": "Approval Mode Override",
+   "options": "\nManual\nSemi-auto\nAutopilot"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Rule applies only when the customer's total outstanding is at least this. 0 = always.",
+   "fieldname": "amount_threshold",
+   "fieldtype": "Currency",
+   "label": "Minimum Total Outstanding"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-08 09:18:48.293070",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Collection Rule",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Manager",
+   "write": 1
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Executive"
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "stage_name,customer_group,days_offset",
+ "show_title_field_in_link": 1,
+ "sort_field": "days_offset",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "stage_name",
+ "track_changes": 1
+}

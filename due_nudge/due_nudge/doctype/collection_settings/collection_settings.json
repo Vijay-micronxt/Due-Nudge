@@ -1,0 +1,236 @@
+{
+ "actions": [],
+ "creation": "2026-12-08 09:18:48.074040",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "sb_control",
+  "enabled",
+  "kill_switch",
+  "dry_run",
+  "cb_control",
+  "default_mode",
+  "draft_expiry_days",
+  "sb_thresholds",
+  "high_value_threshold",
+  "auto_send_max_amount",
+  "cb_thresholds",
+  "minimum_outstanding",
+  "sb_limits",
+  "quiet_hours_start",
+  "quiet_hours_end",
+  "cb_limits",
+  "holiday_list",
+  "daily_cap_per_customer",
+  "sb_email",
+  "email_enabled",
+  "email_account",
+  "sb_groups",
+  "group_defaults",
+  "sb_status",
+  "last_scan_on",
+  "cb_status",
+  "last_run"
+ ],
+ "fields": [
+  {
+   "fieldname": "sb_control",
+   "fieldtype": "Section Break",
+   "label": "Control"
+  },
+  {
+   "default": "0",
+   "description": "Master switch for the daily scan and sending. Off by default.",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "default": "0",
+   "description": "Stops ALL sending immediately, including messages already queued. Scans are skipped too.",
+   "fieldname": "kill_switch",
+   "fieldtype": "Check",
+   "label": "Kill Switch"
+  },
+  {
+   "default": "1",
+   "description": "When on, messages are logged on the draft but never sent.",
+   "fieldname": "dry_run",
+   "fieldtype": "Check",
+   "label": "Dry Run"
+  },
+  {
+   "fieldname": "cb_control",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Manual",
+   "description": "Global approval mode. Semi-auto and Autopilot are not active until Phase 5; every draft needs approval for now.",
+   "fieldname": "default_mode",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Default Mode",
+   "options": "Manual\nSemi-auto\nAutopilot",
+   "reqd": 1
+  },
+  {
+   "default": "7",
+   "description": "Pending or approved drafts older than this are expired.",
+   "fieldname": "draft_expiry_days",
+   "fieldtype": "Int",
+   "label": "Draft Expiry Days"
+  },
+  {
+   "fieldname": "sb_thresholds",
+   "fieldtype": "Section Break",
+   "label": "Thresholds"
+  },
+  {
+   "description": "Customers whose total outstanding exceeds this always need manual approval. 0 = off.",
+   "fieldname": "high_value_threshold",
+   "fieldtype": "Currency",
+   "label": "High Value Threshold"
+  },
+  {
+   "description": "Semi-auto: drafts above this amount need approval (used from Phase 5).",
+   "fieldname": "auto_send_max_amount",
+   "fieldtype": "Currency",
+   "label": "Auto Send Max Amount"
+  },
+  {
+   "fieldname": "cb_thresholds",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Skip customers whose total outstanding is below this. 0 = off.",
+   "fieldname": "minimum_outstanding",
+   "fieldtype": "Currency",
+   "label": "Minimum Outstanding"
+  },
+  {
+   "fieldname": "sb_limits",
+   "fieldtype": "Section Break",
+   "label": "Sending Window and Limits"
+  },
+  {
+   "default": "20:00:00",
+   "description": "No sending from this time (system time zone).",
+   "fieldname": "quiet_hours_start",
+   "fieldtype": "Time",
+   "label": "Quiet Hours Start"
+  },
+  {
+   "default": "09:00:00",
+   "description": "Sending resumes at this time.",
+   "fieldname": "quiet_hours_end",
+   "fieldtype": "Time",
+   "label": "Quiet Hours End"
+  },
+  {
+   "fieldname": "cb_limits",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "No sending on holidays in this list. Drafts wait until the next working day.",
+   "fieldname": "holiday_list",
+   "fieldtype": "Link",
+   "label": "Holiday List",
+   "options": "Holiday List"
+  },
+  {
+   "default": "1",
+   "description": "Maximum messages per customer per day, across channels. 0 = no limit.",
+   "fieldname": "daily_cap_per_customer",
+   "fieldtype": "Int",
+   "label": "Daily Cap Per Customer"
+  },
+  {
+   "fieldname": "sb_email",
+   "fieldtype": "Section Break",
+   "label": "Email"
+  },
+  {
+   "default": "1",
+   "fieldname": "email_enabled",
+   "fieldtype": "Check",
+   "label": "Email Channel Enabled"
+  },
+  {
+   "description": "Leave empty to use the default outgoing account.",
+   "fieldname": "email_account",
+   "fieldtype": "Link",
+   "label": "Sender Email Account",
+   "options": "Email Account"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sb_groups",
+   "fieldtype": "Section Break",
+   "label": "Customer Group Defaults"
+  },
+  {
+   "fieldname": "group_defaults",
+   "fieldtype": "Table",
+   "label": "Approval Mode by Customer Group",
+   "options": "Collection Group Default"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sb_status",
+   "fieldtype": "Section Break",
+   "label": "Last Scan"
+  },
+  {
+   "fieldname": "last_scan_on",
+   "fieldtype": "Datetime",
+   "label": "Last Scan On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_status",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_run",
+   "fieldtype": "Link",
+   "label": "Last Run",
+   "options": "Collection Run",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-08 09:18:48.074040",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Collection Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Collections Manager",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Collections Executive"
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

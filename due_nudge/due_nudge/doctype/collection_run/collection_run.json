@@ -1,0 +1,209 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "format:RUN-{YYYY}-{#####}",
+ "creation": "2026-12-08 09:18:47.033489",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "status",
+  "triggered_by",
+  "run_date",
+  "dry_run",
+  "cb1",
+  "started_on",
+  "finished_on",
+  "skip_reason",
+  "sb_counts",
+  "invoices_scanned",
+  "customers_scanned",
+  "drafts_created",
+  "drafts_superseded",
+  "cb2",
+  "skipped_do_not_contact",
+  "skipped_no_rule",
+  "skipped_duplicate",
+  "skipped_below_minimum",
+  "errors_count",
+  "sb_log",
+  "log",
+  "error"
+ ],
+ "fields": [
+  {
+   "default": "Running",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Running\nCompleted\nSkipped\nFailed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "triggered_by",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Triggered By",
+   "options": "Scheduler\nManual",
+   "read_only": 1
+  },
+  {
+   "fieldname": "run_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Run Date",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "dry_run",
+   "fieldtype": "Check",
+   "label": "Dry Run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "started_on",
+   "fieldtype": "Datetime",
+   "label": "Started On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "finished_on",
+   "fieldtype": "Datetime",
+   "label": "Finished On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "skip_reason",
+   "fieldtype": "Data",
+   "label": "Skip Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_counts",
+   "fieldtype": "Section Break",
+   "label": "Counts"
+  },
+  {
+   "fieldname": "invoices_scanned",
+   "fieldtype": "Int",
+   "label": "Invoices Scanned",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customers_scanned",
+   "fieldtype": "Int",
+   "label": "Customers Scanned",
+   "read_only": 1
+  },
+  {
+   "fieldname": "drafts_created",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Drafts Created",
+   "read_only": 1
+  },
+  {
+   "fieldname": "drafts_superseded",
+   "fieldtype": "Int",
+   "label": "Drafts Superseded",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "skipped_do_not_contact",
+   "fieldtype": "Int",
+   "label": "Skipped Do Not Contact",
+   "read_only": 1
+  },
+  {
+   "fieldname": "skipped_no_rule",
+   "fieldtype": "Int",
+   "label": "Skipped No Rule",
+   "read_only": 1
+  },
+  {
+   "fieldname": "skipped_duplicate",
+   "fieldtype": "Int",
+   "label": "Skipped Duplicate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "skipped_below_minimum",
+   "fieldtype": "Int",
+   "label": "Skipped Below Minimum",
+   "read_only": 1
+  },
+  {
+   "fieldname": "errors_count",
+   "fieldtype": "Int",
+   "label": "Errors",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_log",
+   "fieldtype": "Section Break",
+   "label": "Log"
+  },
+  {
+   "fieldname": "log",
+   "fieldtype": "Code",
+   "label": "Log",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error",
+   "fieldtype": "Code",
+   "label": "Error",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "in_create": 1,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-08 09:18:47.033489",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Collection Run",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Manager"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Executive"
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

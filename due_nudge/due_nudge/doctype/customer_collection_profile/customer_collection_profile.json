@@ -1,0 +1,206 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:customer",
+ "creation": "2026-12-08 09:18:48.494144",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "customer",
+  "customer_name",
+  "customer_group",
+  "cb1",
+  "preferred_channel",
+  "preferred_language",
+  "tone",
+  "sb_contacts",
+  "collections_contact",
+  "contact_email",
+  "alt_contacts",
+  "sb_control",
+  "approval_mode",
+  "handle_personally",
+  "cb2",
+  "do_not_contact",
+  "do_not_contact_email",
+  "do_not_contact_whatsapp",
+  "sb_notes",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Customer",
+   "options": "Customer",
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1
+  },
+  {
+   "fetch_from": "customer.customer_name",
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "customer.customer_group",
+   "fieldname": "customer_group",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Customer Group",
+   "options": "Customer Group",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "preferred_channel",
+   "fieldtype": "Select",
+   "label": "Preferred Channel",
+   "options": "\nEmail"
+  },
+  {
+   "fieldname": "preferred_language",
+   "fieldtype": "Link",
+   "label": "Preferred Language",
+   "options": "Language"
+  },
+  {
+   "fieldname": "tone",
+   "fieldtype": "Select",
+   "label": "Tone",
+   "options": "\nFriendly\nNeutral\nFirm"
+  },
+  {
+   "fieldname": "sb_contacts",
+   "fieldtype": "Section Break",
+   "label": "Contacts"
+  },
+  {
+   "description": "Main contact for reminders. Falls back to the customer's primary contact.",
+   "fieldname": "collections_contact",
+   "fieldtype": "Link",
+   "label": "Collections Contact",
+   "options": "Contact"
+  },
+  {
+   "fetch_from": "collections_contact.email_id",
+   "fieldname": "contact_email",
+   "fieldtype": "Data",
+   "label": "Contact Email",
+   "options": "Email",
+   "read_only": 1
+  },
+  {
+   "fieldname": "alt_contacts",
+   "fieldtype": "Table",
+   "label": "Other Contacts",
+   "options": "Collection Profile Contact"
+  },
+  {
+   "fieldname": "sb_control",
+   "fieldtype": "Section Break",
+   "label": "Approval and Contact Control"
+  },
+  {
+   "description": "Most specific setting. Leave empty to inherit.",
+   "fieldname": "approval_mode",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Approval Mode Override",
+   "options": "\nManual\nSemi-auto\nAutopilot"
+  },
+  {
+   "default": "0",
+   "description": "Always needs manual approval.",
+   "fieldname": "handle_personally",
+   "fieldtype": "Check",
+   "label": "Handle Personally"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "do_not_contact",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Do Not Contact (All Channels)"
+  },
+  {
+   "default": "0",
+   "fieldname": "do_not_contact_email",
+   "fieldtype": "Check",
+   "label": "Do Not Contact by Email"
+  },
+  {
+   "default": "0",
+   "fieldname": "do_not_contact_whatsapp",
+   "fieldtype": "Check",
+   "label": "Do Not Contact by WhatsApp"
+  },
+  {
+   "fieldname": "sb_notes",
+   "fieldtype": "Section Break",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-08 09:18:48.494144",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Customer Collection Profile",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Manager",
+   "write": 1
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Executive",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "customer_name",
+ "show_title_field_in_link": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "customer_name",
+ "track_changes": 1
+}
