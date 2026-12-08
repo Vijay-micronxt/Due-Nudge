@@ -145,30 +145,60 @@ def make_contact(customer: str, email: str, first_name: str = "Asha") -> str:
 
 
 def make_invoice(
-	customer: str, amount: float = 1000, days_overdue: int = 10, submit: bool = True, as_of=None
+	customer: str,
+	amount: float = 1000,
+	days_overdue: int = 10,
+	submit: bool = True,
+	as_of=None,
+	instalments: list[tuple] | None = None,
 ):
-	"""Sales Invoice whose due date is `days_overdue` days before as_of (negative = due in future)."""
+	"""Sales Invoice whose due date is `days_overdue` days before as_of (negative = due in future).
+
+	`instalments`: optional Payment Schedule as (portion_percent, days_overdue[, payment_term]) tuples.
+	"""
 	as_of = getdate(as_of or nowdate())
-	due = add_days(as_of, -days_overdue)
-	posting = min(getdate(due), as_of)
-	posting = add_days(posting, -5)
+	offsets = [i[1] for i in instalments] if instalments else [days_overdue]
+	posting = add_days(as_of, -max(*offsets, 0) - 5)
 	company = get_company()
-	si = frappe.get_doc(
-		{
-			"doctype": "Sales Invoice",
-			"customer": customer,
-			"company": company,
-			"set_posting_time": 1,
-			"posting_date": posting,
-			"due_date": due,
-			"currency": frappe.get_cached_value("Company", company, "default_currency"),
-			"items": [{"item_code": ITEM, "qty": 1, "rate": amount}],
-		}
-	)
+	doc = {
+		"doctype": "Sales Invoice",
+		"customer": customer,
+		"company": company,
+		"set_posting_time": 1,
+		"posting_date": posting,
+		"due_date": add_days(as_of, -min(offsets)),
+		"currency": frappe.get_cached_value("Company", company, "default_currency"),
+		"items": [{"item_code": ITEM, "qty": 1, "rate": amount}],
+	}
+	if instalments:
+		doc["payment_schedule"] = [
+			{
+				"due_date": add_days(as_of, -inst[1]),
+				"invoice_portion": inst[0],
+				"payment_amount": amount * inst[0] / 100,
+				"payment_term": inst[2] if len(inst) > 2 else None,
+			}
+			for inst in instalments
+		]
+	si = frappe.get_doc(doc)
 	si.insert(ignore_permissions=True)
 	if submit:
 		si.submit()
 	return si
+
+
+def ensure_payment_term(name: str) -> str:
+	if not frappe.db.exists("Payment Term", name):
+		frappe.get_doc(
+			{
+				"doctype": "Payment Term",
+				"payment_term_name": name,
+				"invoice_portion": 50,
+				"due_date_based_on": "Day(s) after invoice date",
+				"credit_days": 0,
+			}
+		).insert(ignore_permissions=True)
+	return name
 
 
 def ensure_outgoing_email_account() -> str:

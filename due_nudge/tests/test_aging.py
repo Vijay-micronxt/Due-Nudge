@@ -6,9 +6,11 @@ from due_nudge.constants import EXPIRED, PENDING_APPROVAL
 from due_nudge.tests.utils import (
 	DueNudgeTestCase,
 	drafts_for,
+	ensure_payment_term,
 	make_customer,
 	make_invoice,
 	make_rule,
+	pay_invoice,
 	set_settings,
 )
 
@@ -22,7 +24,7 @@ class TestAgingHelpers(DueNudgeTestCase):
 	def test_group_by_customer(self):
 		rows = [
 			dict(
-				name="SI-1",
+				sales_invoice="SI-1",
 				customer="A",
 				customer_name="A",
 				customer_group="G",
@@ -34,7 +36,7 @@ class TestAgingHelpers(DueNudgeTestCase):
 				outstanding_amount=100,
 			),
 			dict(
-				name="SI-2",
+				sales_invoice="SI-2",
 				customer="A",
 				customer_name="A",
 				customer_group="G",
@@ -46,7 +48,7 @@ class TestAgingHelpers(DueNudgeTestCase):
 				outstanding_amount=40,
 			),
 			dict(
-				name="SI-3",
+				sales_invoice="SI-3",
 				customer="A",
 				customer_name="A",
 				customer_group="G",
@@ -58,7 +60,7 @@ class TestAgingHelpers(DueNudgeTestCase):
 				outstanding_amount=10,
 			),
 			dict(
-				name="SI-4",
+				sales_invoice="SI-4",
 				customer="B",
 				customer_name="B",
 				customer_group="G",
@@ -96,7 +98,7 @@ class TestAgingScan(DueNudgeTestCase):
 		soon = make_invoice(customer, 100, days_overdue=-2)
 		later = make_invoice(customer, 100, days_overdue=-10)
 		draft_si = make_invoice(customer, 100, days_overdue=5, submit=False)
-		names = {r.name for r in aging.fetch_open_invoices(nowdate(), 3)}
+		names = {r["sales_invoice"] for r in aging.fetch_open_lines(nowdate(), 3)}
 		self.assertIn(overdue.name, names)
 		self.assertIn(soon.name, names)
 		self.assertNotIn(later.name, names)
@@ -215,6 +217,59 @@ class TestAgingScan(DueNudgeTestCase):
 		draft = frappe.get_doc("Collection Draft", drafts_for(customer)[0].name)
 		self.assertIn("high-value", draft.approval_reasons)
 		self.assertEqual(draft.status, PENDING_APPROVAL)
+
+	def test_overdue_instalment_is_chased_before_final_due_date(self):
+		# ERPNext sets the invoice due date to the LAST instalment (due in 20 days),
+		# but the first instalment is 10 days overdue and must be chased now.
+		term = ensure_payment_term("_DN First Half")
+		customer = make_customer()
+		si = make_invoice(customer, 1000, instalments=[(50, 10, term), (50, -20)])
+		self.assertEqual(getdate(si.due_date), add_days(getdate(), 20))
+
+		self.run_scan()
+		draft = frappe.get_doc("Collection Draft", drafts_for(customer)[0].name)
+		self.assertEqual(draft.stage, "+7")
+		self.assertEqual(draft.total_outstanding, 500)  # only the instalment that is due
+		self.assertEqual(len(draft.invoices), 1)
+		row = draft.invoices[0]
+		self.assertEqual((row.sales_invoice, row.payment_term, row.days_overdue), (si.name, term, 10))
+		self.assertEqual(row.outstanding_amount, 500)
+		self.assertTrue(row.schedule_row)
+		self.assertEqual(getdate(draft.trigger_due_date), add_days(getdate(), -10))
+		self.assertIn(f"{si.name} ({term})", draft.body)
+
+	def test_instalment_within_lookahead_is_included(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, instalments=[(50, 10), (50, -2)])
+		self.run_scan()
+		draft = frappe.get_doc("Collection Draft", drafts_for(customer)[0].name)
+		self.assertEqual(sorted(r.days_overdue for r in draft.invoices), [-2, 10])
+		self.assertEqual(draft.total_outstanding, 1000)
+
+	def test_paid_first_instalment_is_not_chased(self):
+		customer = make_customer()
+		si = make_invoice(customer, 1000, instalments=[(50, 10), (50, -20)])
+		pay_invoice(si.name, 500)
+		self.run_scan()
+		self.assertEqual(drafts_for(customer), [])
+
+	def test_later_instalment_reaching_same_stage_gets_new_draft(self):
+		customer = make_customer()
+		si = make_invoice(customer, 1000, instalments=[(50, 10), (50, 2)])
+		self.run_scan()
+		first = drafts_for(customer)
+		self.assertEqual(len(first), 1)
+		frappe.db.set_value("Collection Draft", first[0].name, "status", "Sent")
+		pay_invoice(si.name, 500)  # clears the first instalment
+
+		later = add_days(getdate(), 6)  # second instalment now 8 days overdue
+		self.run_scan(as_of=later)
+		drafts = drafts_for(customer)
+		self.assertEqual(len(drafts), 2)
+		new = frappe.get_doc("Collection Draft", drafts[1].name)
+		self.assertEqual(new.stage, "+7")
+		self.assertEqual(getdate(new.trigger_due_date), add_days(getdate(), -2))
+		self.assertEqual(new.total_outstanding, 500)
 
 	def test_settings_record_last_run(self):
 		run = self.run_scan()

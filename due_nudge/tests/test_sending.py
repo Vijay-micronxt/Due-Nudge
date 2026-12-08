@@ -103,6 +103,27 @@ class TestSending(DueNudgeTestCase):
 		self.assertNotIn(si2.name, draft.body)
 		self.assertIsNone(draft.approved_by)
 
+	def test_pre_send_check_per_instalment(self):
+		customer = make_customer()
+		si = make_invoice(customer, 1000, instalments=[(50, 10), (50, -20)])
+		aging.run_scan(triggered_by="Manual")
+		name = drafts_for(customer)[0].name
+		approve(name)
+		pay_invoice(si.name, 200)  # reduces the overdue first instalment to 300
+
+		result = sending.send_draft(name, now=NOON)
+		self.assertEqual(result.outcome, sending.OUTCOME_REAPPROVAL)
+		draft = frappe.get_doc("Collection Draft", name)
+		self.assertEqual(draft.total_outstanding, 300)
+		self.assertEqual(draft.invoices[0].outstanding_amount, 300)
+
+		# Paying the due instalment cancels the draft even though the invoice still has a balance.
+		approve(name)
+		pay_invoice(si.name, 300)
+		result = sending.send_draft(name, now=NOON)
+		self.assertEqual(result.outcome, sending.OUTCOME_CANCELLED)
+		self.assertGreater(frappe.db.get_value("Sales Invoice", si.name, "outstanding_amount"), 0)
+
 	def test_kill_switch_blocks_send(self):
 		name, _si = self.approved_draft()
 		set_settings(kill_switch=1)
