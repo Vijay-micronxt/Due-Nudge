@@ -165,7 +165,7 @@ Result: new drafts in Draft or Pending Approval, according to approval resolutio
 
 **UC-05 Rule matching**
 Actor: System.
-Flow: for each invoice, find the rule whose days_offset is the latest one not later than the invoice's days-overdue offset; customer-group-specific rules beat generic ones; higher priority wins ties; disabled rules ignored; an invoice already handled at that stage is not matched again.
+Flow: for each invoice, find the rule whose days_offset is the latest one not later than the invoice's days-overdue offset; a customer group's rules are added to the general rules and replace a general rule only when they have the same stage name or offset (D-3); higher priority wins ties; disabled rules ignored; an invoice already handled at that stage is not matched again.
 Result: each invoice maps to at most one stage; no duplicate reminders for the same stage.
 
 **UC-06 Approval resolution (Manual)**
@@ -286,7 +286,7 @@ Priority: P1 must pass for sign-off; P2 should pass; P3 nice to have.
 | TC-011 | P1 | Days overdue calculation | check INV-1 | 10 days overdue, outstanding 50,000 |
 | TC-012 | P1 | Rule matching by offset | C1 with INV-1 (10 days) | stage R3 "Overdue 7" |
 | TC-013 | P1 | Highest matching stage per customer | C2 with INV-2 (3 days) and INV-3 (40 days) | one draft, stage Final, both invoices listed, each with own age |
-| TC-014 | P1 | Group-specific rule wins | C5 (Retail, 20 days) | stage per Retail rule/priority as configured, not R3 |
+| TC-014 | P1 | Group rule added to the general rules (D-3) | C5 (Retail, 20 days) | stage R4 "Overdue 15": the Retail +10 rule adds a step and does not replace R3 to R5 |
 | TC-015 | P1 | Do-not-contact skipped | C3 | no draft; skip reason logged |
 | TC-016 | P1 | No email skipped | C4 | no draft; skip reason "no email" |
 | TC-017 | P1 | Disabled customer skipped | C6 | no draft; reason logged |

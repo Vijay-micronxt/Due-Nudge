@@ -78,15 +78,16 @@ Global safeguards:
 **Collection Settings (Single)**
 - enabled, kill_switch
 - default_mode (Manual / Semi-auto / Autopilot)
-- high_value_threshold, auto_send_max_amount
-- quiet_hours_start/end, holiday_list, daily_cap_per_customer
+- currency_limits (table: currency, high_value_threshold, auto_send_max_amount); no row for a draft's currency = manual approval
+- minimum_outstanding, block_self_approval_of_edits, executives_can_approve (default on)
+- quiet_hours_start/end (20:00 to 09:00 on install), holiday_list, daily_cap_per_customer
 - channels enabled, whatsapp_provider, default email account
 - ai_provider, ai_model, confidence_threshold
 - payment gateway / payment link settings
 - dry_run (default on): log messages instead of sending
 
 **Collection Rule**
-- customer_group (optional), stage_name, days_offset (negative = before due)
+- applies_to_group (optional; empty or the top group = all customers), stage_name, days_offset (negative = before due)
 - channel, email_template (link) / whatsapp_template (name + variable map)
 - approval_mode override, amount_threshold, priority, enabled
 
@@ -97,11 +98,18 @@ Global safeguards:
 
 **Collection Draft** (workflow doctype)
 - customer, channel, language, stage, rule
-- invoices (child table: sales_invoice, due_date, days_overdue, outstanding at draft time)
-- total_outstanding, subject, body, template used
+- invoices (child table: sales_invoice, instalment (schedule row), due_date, days_overdue, ledger_outstanding, credit_applied, outstanding at draft time)
+- total_outstanding (after credits), credits_applied, subject, body, template used
+- recipients, cc, recipients_edited (hand edit stops the send-time re-read), sent_to (addresses used)
 - generated_by (Rule / AI), ai_confidence, validation_status
 - status: Draft → Pending Approval → Approved → Sending → Sent / Failed / Cancelled / Expired
 - approved_by, approved_on, sent_on, provider_message_id, error, pre_send_outstanding
+- Sent drafts are records: no change through a save, no delete for any role
+
+**Collection Reminder** (one per instalment, stage and channel; created with the draft)
+- customer, company, currency, sales_invoice, schedule_row, due_date, stage, rule, days_offset, channel, draft
+- status: Pending / Sent / Failed / Rejected / Cancelled, is_dry_run, sent_on
+- dedupe_key: unique while the record blocks a repeat (Pending, Failed, Rejected, real Sent); cleared otherwise
 
 **Collection Message Log**
 - customer, direction (Out/In), channel, content, linked draft
@@ -122,12 +130,12 @@ Roles: Collections Manager (settings, rules, approvals), Collections Executive (
 
 **Outbound**
 1. Scheduler (daily + hourly) runs scan → per-customer aging.
-2. Matches Collection Rule for each customer/stage → creates a Collection Draft (aggregated across invoices where sensible).
+2. Stages each open instalment with the rules (general rules plus the customer's group rules), drops instalments already reminded at their stage (Collection Reminder), and creates one Collection Draft per customer, company and currency at the most advanced stage among the rest. Credit notes and unallocated payments reduce the amounts first.
 3. AI personalizes wording inside the template; validator checks numbers.
 4. Approval mode resolved → auto-approve or Pending Approval.
 5. Send queue (frappe.enqueue) respects quiet hours, caps, opt-outs.
-6. Pre-send check: re-read Sales Invoice outstanding; drop paid invoices; cancel the draft if total is zero.
-7. Send, log provider response, update status.
+6. Pre-send check: re-read instalment outstanding and credits; drop paid instalments; re-pick the stage; cancel the draft if nothing is left.
+7. Send, log provider response. Email: the draft stays Sending until the Email Queue row is Sent (then Sent) or fails (then Failed); an hourly job reconciles.
 
 **Inbound**
 1. Provider webhook → Collection Message Log.
@@ -194,12 +202,31 @@ Pilot: one internal or friendly client site first, manual mode for the first 2�
 
 Agreed with the ticket owner during Phase 1 (see `docs/tickets/PHASE1_CHECK.md`).
 
-- **A1 Draft grouping:** one draft per customer per company and currency per scan. Its rows are the customer's open **instalments** (Payment Schedule rows; an invoice without a schedule is one instalment due on its due date). The draft's stage is the most advanced stage reached by its most overdue instalment.
+- **A1 Draft grouping:** one draft per customer per company and currency per scan. Its rows are the customer's open **instalments** (Payment Schedule rows; an invoice without a schedule is one instalment due on its due date). The draft's stage is the most advanced stage among the instalments it reminds about (see section 16, reminder record).
 - **A2 Customer Collection Profile:** a separate DocType, not custom fields on Customer. It keeps ERPNext's Customer untouched and makes uninstall clean.
 - **A3 Dry run:** a draft that reaches the send step is marked Sent with `is_dry_run` and a stored payload preview. No Email Queue record is created.
-- **A4 / D2 Recipients:** To is the profile's collections contact, else the customer's primary contact, whichever has an email. The Customer's own email field is not used. Other profile contacts are CC'd only when "CC on email" is ticked on their row (off by default). Emails are read from Contact at draft time and checked again at send time.
+- **A4 / D2 Recipients:** To is the profile's collections contact, else the customer's primary contact, whichever has an email. The Customer's own email field is not used. Other profile contacts are CC'd only when "CC on email" is ticked on their row (off by default). Emails are read from Contact at draft time and again at send time (see section 16).
 - **A5 Version:** Frappe/ERPNext v15 (15.130.0 / 15.128.0 on the dev bench). Code avoids APIs removed in v16.
 - **D1 Balance change after approval:** at send time the balances are re-read. Paid instalments are dropped and part-paid ones refreshed. If nothing remains, the draft is cancelled. If the message was not edited by hand, it is re-rendered with the new figures and sent. If it was edited by hand, it goes back to Pending Approval.
 - **D3 Workflow:** besides the ticket's transitions, the workflow keeps "Send Back" (Pending Approval → Draft) and "Retry" (Failed → Approved, Collections Manager). Rejecting from Pending Approval and cancelling an approved draft both require a reason.
 - **Kill switch:** blocks all sending. The daily scan still runs, so drafts are ready, and the run notes that the kill switch was on.
 - **Multi-company:** one global Collection Settings. Drafts never mix companies or currencies.
+
+## 16. Decisions recorded in the Phase 1 rework
+
+From the external review (`docs/PHASE1_FIXES_PROMPT.md`), agreed with the owner.
+
+- **D-1 Dry run is not a send.** A dry-run Sent draft never blocks a real reminder for the same instalment and stage once dry run is off.
+- **D-2 Rejected stays rejected.** A draft a person rejects (or cancels before approval) is not recreated for the same instalments and stage. A later stage creates a new draft.
+- **D-3 Rule sets.** General rules (no group, or the top group) apply to every customer. A group's rules are added on top; a group rule replaces a general or parent-group rule only when it has the same stage name or the same days offset. With the ticket rules, C5 (Retail, 20 days) is now at "Overdue 15", not "Retail Overdue 10".
+- **D-4 C7** is due at D+5 (ticket section 7).
+- **D-5 Credits reduce the amount chased.** Credit notes that keep their own outstanding, unallocated payments and journal entries, and overpaid invoices (any negative receivable balance in the Payment Ledger) reduce what is chased. A credit note first reduces the invoice it was made against; other credits go to the oldest instalment first. Instalments fully covered are not chased. The email shows each invoice's ledger amount, a "Less" row and the net total. Credits apply only where the receivable account currency is the invoice currency.
+- **D-6 Executive approval.** Collections Executives can approve by default; the setting "Collections Executives Can Approve" turns that off (only managers then approve). Phase 6's P6-TC-04 uses this setting.
+- **Reminder record.** Duplicates are decided per instalment and stage by the Collection Reminder DocType, with a unique key, not by rule plus the customer's oldest invoice. Two overlapping scans cannot create the same reminder.
+- **Email result.** A queued email is not Sent: the draft stays Sending until the Email Queue row is Sent; Error or Expired (or an unsubscribed recipient) makes it Failed with the reason.
+- **Recipients at send time.** To and CC are re-read from the customer's contacts right before sending, unless a person edited them on the draft. The addresses used are stored on the draft.
+- **Amount limits per currency.** High-value threshold and auto-send maximum are set per currency and compared in the draft's own currency, never converted. A draft in a currency without a row needs manual approval in every mode. Old single values were moved to a row for the default company's currency.
+- **Quiet hours** are 20:00 to 09:00 on a new site; sites that got a zero-length window from the install bug are repaired.
+- **Workflow updates** add only rows the app has never installed on the site; a transition the site removed stays removed.
+- **Permissions.** Install (and a one-time patch) give both Collections roles read access to Customer, Customer Group, Holiday List, Sales Invoice and Contact; Executives can create collection profiles. Later removals on a site are kept.
+- **Jobs.** The daily scan runs in the long queue and commits per customer. The hourly send job handles at most 200 drafts or 4 minutes per run. A send locks the customer, so two sends cannot both pass the daily cap.

@@ -36,8 +36,15 @@ bench --site <test-site> set-config allow_tests true
 bench --site <test-site> run-tests --app due_nudge
 ```
 
-Tests create their own dummy customers and invoices and run ERPNext's test setup
-(`before_tests`) on a fresh site. Use a test site only, never a production site.
+Tests create their own dummy customers and invoices. On a fresh site, run the test
+setup once first (ERPNext's company and fiscal year, plus last year's fiscal year):
+`bench --site <test-site> execute due_nudge.tests.setup.before_tests`.
+Use a test site only, never a production site.
+
+`test_concurrency.py` runs overlapping jobs in real threads, so it commits its own
+"_DN Conc" records and deletes them afterwards; the other tests roll back.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs ruff and the full suite on every push.
 
 ## Ticket test data
 
@@ -51,7 +58,9 @@ bench --site <test-site> execute due_nudge.tests.ticket_data.create_bulk
 ```
 
 `create` makes the company "Due Nudge Demo Pvt Ltd" (India, INR), the Dealers and
-Retail groups, customers C1 to C8 with their invoices, the ticket's rules (other rules
+Retail groups, customers C1 to C8 with their invoices, the review scenarios RV1 to RV4
+(several invoices, a credit note, an unallocated advance, a renamed do-not-contact
+customer), the ticket's rules (other rules
 are disabled, not deleted), a holiday list with tomorrow as a holiday, and the
 ticket's settings (Manual, dry-run on, quiet hours 21:00 to 08:00, cap 1).
 `create_bulk` adds 5,000 invoices over 500 "DN Bulk" customers for the performance
@@ -70,4 +79,6 @@ uninstall. Delete them by hand if they are not wanted:
 - Roles "Collections Manager" and "Collections Executive" (and their user assignments)
 - Workflow "Collection Draft Approval", its workflow states and actions
 - Email Template "Due Nudge - Payment Reminder"
+- Read permissions added for the two roles on Customer, Customer Group, Holiday List,
+  Sales Invoice and Contact (Role Permissions Manager; they are Custom DocPerm rows)
 - Email Queue rows for messages already queued

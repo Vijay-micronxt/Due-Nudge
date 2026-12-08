@@ -17,7 +17,8 @@ bench --site duenudge.test set-password dn.sales@example.com '<choose one>'
 bench start   # scheduler and workers must run for queued scans and sends
 ```
 
-This creates the section 7 data: company "Due Nudge Demo Pvt Ltd" (INR), customers C1 to C8,
+This creates the section 7 data: company "Due Nudge Demo Pvt Ltd" (INR), customers C1 to C8 and the
+review scenarios RV1 to RV4 (see below),
 rules R1 to R5 plus "Retail Overdue 10", a holiday tomorrow, and settings in Manual mode with
 dry-run on, quiet hours 21:00 to 08:00 and a cap of 1 per customer per day. Rules that are not
 in the ticket are disabled. Set the site timezone to Asia/Kolkata in System Settings for TC-026.
@@ -28,10 +29,14 @@ in the ticket are disabled. Set the site timezone to Asia/Kolkata in System Sett
 | C2 | Beta Stores | draft "Final", two rows (3 and 40 days), 30,000 |
 | C3 | Gamma Retail | skipped: do not contact |
 | C4 | Delta Corp | skipped: no usable email |
-| C5 | Epsilon Mart | draft "Retail Overdue 10", 30,000 |
+| C5 | Epsilon Mart | draft "Overdue 15", 30,000 (D-3: the Retail rule adds a step, it does not replace the general ones) |
 | C6 | Zeta Agency | skipped: customer is disabled |
 | C7 | Eta Supplies | no draft: due in 5 days, before the -3 Pre-due offset |
 | C8 | Theta Co | draft "Final", 30 rows |
+| RV1 | Iota Wholesale | draft "Final", 3 rows (45, 20 and 8 days), 41,000 |
+| RV2 | Kappa Retail Hub | draft "Overdue 7": invoice 25,000, less credit note 10,000, total 15,000 |
+| RV3 | Lambda Distributors | draft "Overdue 7": the advance of 10,000 clears the 25-day invoice (8,000) and 2,000 of the 10-day one; 1 row, 10,000 |
+| RV4 | Mu Enterprises (Renamed) | skipped: do not contact (set before the customer was renamed) |
 
 Menu paths: **Collection Settings** `/app/collection-settings`, **Collection Draft** `/app/collection-draft`,
 **Collection Run** `/app/collection-run`, **Approval Queue** `/app/query-report/Collection Approval Queue`.
@@ -59,11 +64,13 @@ Menu paths: **Collection Settings** `/app/collection-settings`, **Collection Dra
 - **TC-018** C7 (due in 5 days) has no draft; the run log has no line for it, as no rule is reached yet.
 - **TC-019** A submitted invoice's due date cannot be edited, so create a new invoice for Eta Supplies due in
   3 days and run the scan. Expect a "Pre-due" draft listing it (C7's D+5 invoice is not listed: it has not reached -3).
-- **TC-020** Run Scan Now again. Expect no new drafts; the run log says "Already drafted: <draft>" per customer.
+- **TC-020** Run Scan Now again. Expect no new drafts; the run log says "Already drafted: ..." (or "Already reminded: ..."
+  for instalments already sent or rejected at their stage) per customer.
 - **TC-021 / TC-022** Covered by unit tests (`test_aging.py`: stage not repeated, stage progression) because they need
   the date to move. To check by hand: `bench --site duenudge.test execute due_nudge.aging.run_scan --kwargs "{'as_of': '<date>'}"`.
-- **TC-023 / TC-024** Cancel one of Theta Co's invoices and make a credit note against another; pay a third in full.
-  Run the scan after cancelling C8's draft. Expect none of the three in the new draft.
+- **TC-023 / TC-024** Cancel one of Theta Co's invoices and make a full credit note against another; pay a third in full.
+  Expect none of the three in the next draft. A part credit note or an unallocated payment reduces the amounts instead
+  (RV2, RV3). Note that cancelling C8's draft by hand rejects it: its instalments are not drafted again at the same stage (D-2).
 - **TC-025** Turn the kill switch on, Run Scan Now. Expect the run Completed with the note "Kill switch is on: drafts are created
   but nothing is sent until it is off", and drafts created. Approve one and wait for the hourly send: it stays Approved with a waiting note.
 - **TC-027** See "Performance" below.
@@ -81,6 +88,8 @@ Menu paths: **Collection Settings** `/app/collection-settings`, **Collection Dra
 - **TC-040** All new drafts are Pending Approval.
 - **TC-041** As Executive, open C1's draft → Actions → Approve. Expect Approved, Approved By and Approved On set.
 - **TC-042** C5's draft → Actions → Reject. A reason is required; it is stored on the draft. Status Cancelled.
+  The next scan does not draft C5 again at "Overdue 15" (D-2).
+  Bulk: in the Collection Draft list tick two drafts → Actions → **Reject / Cancel with reason**. One reason, both Cancelled.
 - **TC-043** Pending Approval offers only Approve, Send Back and Reject (no way to Sent); a Sent draft offers no actions
   and is read-only, so it cannot go back to Approved.
 - **TC-044** Edit C2's subject before approving. Save. The timeline shows the change and "Edited by hand" is ticked.
@@ -89,9 +98,12 @@ Menu paths: **Collection Settings** `/app/collection-settings`, **Collection Dra
 - **TC-047** Set Default Mode to Autopilot and scan: drafts are still Pending Approval in Phase 1.
 - **TC-048** Set Draft Expiry Days to 1 (0 turns expiry off). Drafts created more than a day ago become Expired at
   the hourly expiry job (or run `bench --site duenudge.test execute due_nudge.drafts.expire_stale_drafts`).
-- **TC-049** Approval Queue: Customer Group = Dealers shows C1, C2 and C8. Add Min Outstanding 40,000: C1 and C8.
-  Add Max Outstanding 100,000: C1. Stage = Final with no other filter: C2 and C8.
-- Optional: Collection Settings → "Block approving your own edits". The Executive who edited C2 cannot approve it.
+- **TC-049** Approval Queue: Customer Group = Dealers shows C1, C2, C8 and RV1 to RV3. Add Min Outstanding 40,000:
+  C1, C8 and RV1. Add Max Outstanding 100,000: C1 and RV1. Stage = Final with no other filter: C2, C8 and RV1.
+- Optional: Collection Settings → "Block approving your own edits". The Executive who edited C2 (subject, body,
+  To or CC) cannot approve it, also not in the same save.
+- Collection Settings → untick "Collections Executives Can Approve". The Executive can no longer approve; the
+  Manager can (D-6, used by P6-TC-04).
 
 ## E. Sending
 
@@ -100,8 +112,10 @@ Quiet hours are 21:00 to 08:00 site time and tomorrow is a holiday, so run these
 
 - **TC-050** Approve C1, run the send job. Expect Sent, Dry Run ticked, payload preview stored; no row in `/app/email-queue`.
 - **TC-051** Configure a real test mailbox as the default outgoing Email Account, give Alpha Traders' contact that
-  mailbox's address, turn dry-run off, approve and send. Expect an Email Queue row, the email in the mailbox and the
-  queue reference on the draft. Turn dry-run back on afterwards.
+  mailbox's address, turn dry-run off, approve and send. Expect an Email Queue row and the draft in **Sending** with the
+  queue reference. Once the email queue has sent it, run
+  `bench --site duenudge.test execute due_nudge.sending.reconcile_email_status` (hourly by itself): the draft is Sent,
+  and the email is in the mailbox. Turn dry-run back on afterwards.
 - **TC-052** Kill switch on, approve a draft, run send. Stays Approved with a waiting note. Kill switch off, run send: Sent.
 - **TC-053** Approve C1, pay its invoice in full (Payment Entry), run send. Expect Cancelled, reason paid.
 - **TC-054** Approve C5, record a part payment, run send. Expect Sent with the new outstanding in the body.
@@ -112,19 +126,40 @@ Quiet hours are 21:00 to 08:00 site time and tomorrow is a holiday, so run these
 - **TC-058** Approve two drafts for one customer (e.g. two companies). Only one sends that day.
 - **TC-059** Approve C1, tick Do Not Contact on its profile, run send. Expect Cancelled with the reason.
 - **TC-060** Unit test (`test_sending.py`, idempotent send). By hand: run the send command in two terminals at once.
-- **TC-061** Dry-run off, break the outgoing account's SMTP server, send. Expect Failed with the error. As Manager, Retry.
+- **TC-061** Dry-run off, break the outgoing account's SMTP server, send. The draft stays Sending while Frappe retries.
+  When the Email Queue row shows Error, run the reconcile command above: the draft is Failed with the mail error.
+  As Manager, Retry.
 - **TC-062** Approve C8, remove the email from Theta Co's contact, run send. Expect Failed, "no usable email".
+  Change the contact's email instead: the message goes to the new address (see *Sent To* on the draft), unless
+  someone edited To or CC on the draft by hand.
 - **TC-063** The default outgoing Email Account, or the one chosen in Collection Settings, is used.
 
 ## F. Operations
 
-- **TC-070** `/app/scheduled-job-type`: `due_nudge.aging.scheduled_scan` (daily), `due_nudge.sending.process_send_queue`,
-  `due_nudge.drafts.expire_stale_drafts` and `due_nudge.sending.recover_stuck_sending` (hourly).
+- **TC-070** `/app/scheduled-job-type`: `due_nudge.aging.scheduled_scan` (daily long), `due_nudge.sending.process_send_queue`,
+  `due_nudge.drafts.expire_stale_drafts` and `due_nudge.sending.reconcile_email_status` (hourly).
 - **TC-071** As Manager, Run Scan Now returns a link to a Queued Collection Run. As Executive, the button is not shown,
   and calling the method directly is refused.
 - **TC-072** A Collection Run shows the counts, the per-customer log and the duration.
 - **TC-073** The bulk scan runs in a worker; the browser stays usable.
 - **TC-074** A sent draft's timeline shows creation, edits, workflow actions with user and time, and the send result.
+
+## H. Checks from the external review
+
+Each item has unit tests; these steps show the same in the browser.
+
+- **Sent is a record (To-Do 8):** open a Sent draft as Manager: no Delete, and saving any change is refused.
+- **Credits (To-Do 4):** RV2 and RV3 drafts show the *Credit Applied* column and the email's "Less" line.
+- **Rename (To-Do 5):** RV4 was renamed after do-not-contact was set; it is still skipped, and Customer →
+  Collections → Collection Profile opens its profile.
+- **Amount limits per currency (To-Do 40):** Collection Settings → Amount Limits by Currency: add INR with a High
+  Value Threshold of 40,000. The next C1 draft shows "above the high-value threshold" in Approval Reasons.
+- **Quiet hours on a new site (To-Do 44):** after `install-app due_nudge` on a fresh site, Collection Settings shows
+  quiet hours 20:00 to 09:00.
+- **Workflow changes stay (To-Do 15):** remove the Executive's Approve transition from the "Collection Draft Approval"
+  workflow, run `bench --site duenudge.test migrate`: it is not added back.
+- **Roles can read ERPNext records (To-Do 14):** log in as a user with only Collections Executive: customers,
+  invoices and contacts open read-only, and a Customer Collection Profile can be created.
 
 ## G. Regression and safety
 

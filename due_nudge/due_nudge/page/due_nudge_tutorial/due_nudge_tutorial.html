@@ -56,7 +56,9 @@
 		<li><b>Open the Approval Queue</b> (button above). It lists drafts waiting for approval with customer, stage,
 			total, days overdue and why approval is needed. Filter by company, customer group, stage or amount.</li>
 		<li><b>Open a draft and check it</b>: the invoices, the amounts and the email text (see section 3).</li>
-		<li><b>Approve, Reject or Send Back</b> from the <b>Actions</b> menu at the top of the draft.</li>
+		<li><b>Approve, Reject or Send Back</b> from the <b>Actions</b> menu at the top of the draft. To reject several
+			drafts at once, tick them in the Collection Draft list and use <b>Actions &rarr; Reject / Cancel with reason</b>:
+			one reason is stored on each of them.</li>
 		<li><b>Sending runs every hour.</b> Approved drafts go out unless something stops them (see section 4).
 			Check the <i>Status Reason</i> on any draft that is still waiting.</li>
 	</ol>
@@ -67,13 +69,18 @@
 		instalment due on its due date.</p>
 	<table>
 		<tr><th style="width: 22%">Section</th><th>What to look at</th></tr>
-		<tr><td><b>Stage</b></td><td>The reminder step reached by the most overdue instalment, for example <i>Overdue 7</i> or <i>Final</i>.</td></tr>
-		<tr><td><b>Invoices</b></td><td>Each row: invoice, due date, days overdue and outstanding. All figures come from ERPNext;
-			nobody types them.</td></tr>
+		<tr><td><b>Stage</b></td><td>The most advanced reminder step among the instalments on the draft, for example <i>Overdue 7</i> or
+			<i>Final</i>. An instalment already reminded at its step is not listed again.</td></tr>
+		<tr><td><b>Invoices</b></td><td>Each row: invoice, due date, days overdue, the amount in the ledger, any credit taken off
+			and what is still due. Credit notes and payments not yet matched to an invoice are taken off the oldest amounts
+			first (a credit note first off its own invoice); the email then shows a <i>Less</i> line and the net total.
+			All figures come from ERPNext; nobody types them.</td></tr>
 		<tr><td><b>Message</b></td><td>Recipients, CC, subject and body. Recipients are the customer&rsquo;s collections contact, or else
-			the primary contact. Other contacts are copied only if their profile row has <i>CC on email</i> ticked.</td></tr>
-		<tr><td><b>Approval</b></td><td><i>Approval Reasons</i> explains why the draft needs attention, for example a high value or a
-			customer marked <i>handle personally</i>.</td></tr>
+			the primary contact. Other contacts are copied only if their profile row has <i>CC on email</i> ticked.
+			Recipients are read again from the contacts just before sending, unless you changed them on the draft;
+			<i>Sent To</i> shows the addresses actually used.</td></tr>
+		<tr><td><b>Approval</b></td><td><i>Approval Reasons</i> explains why the draft needs attention, for example a high value, a
+			currency with no amount limits set, or a customer marked <i>handle personally</i>.</td></tr>
 	</table>
 
 	<h3>Actions</h3>
@@ -101,8 +108,8 @@
 			<td>The draft stays <i>Approved</i> with <i>Status Reason</i> "Waiting: ..." and is tried again at the next hourly run.</td></tr>
 		<tr><td>Customer marked <i>Do Not Contact</i></td><td>The draft is cancelled with the reason.</td></tr>
 		<tr><td>Invoice balances in ERPNext</td>
-			<td>Paid instalments are removed and part-paid ones updated. If everything is paid, the draft is cancelled: <b>a paid
-			invoice is never chased</b>. If amounts changed and the text was not edited by hand, it is updated and sent; if it was
+			<td>Paid instalments are removed and part-paid ones updated; new credit notes and payments on account are taken off.
+			If everything is paid, the draft is cancelled: <b>a paid invoice is never chased</b>. If amounts changed and the text was not edited by hand, it is updated and sent; if it was
 			edited, it goes back to <i>Pending Approval</i>.</td></tr>
 		<tr><td>The customer still has an email address</td><td>The draft becomes <i>Failed</i> with the reason.</td></tr>
 	</table>
@@ -113,8 +120,10 @@
 		<tr><td>Draft</td><td>Sent back for rework; not yet waiting for approval.</td></tr>
 		<tr><td>Pending Approval</td><td>Waiting for a Collections Executive or Manager.</td></tr>
 		<tr><td>Approved</td><td>Will be sent at the next hourly run, unless a check makes it wait.</td></tr>
-		<tr><td>Sending</td><td>Being sent right now. If this lasts more than about half an hour, it is settled automatically.</td></tr>
-		<tr><td>Sent</td><td>Handed to the email queue, or logged only if <i>Dry Run</i> is ticked on the draft.</td></tr>
+		<tr><td>Sending</td><td>In the email queue, waiting for the mail server. The hourly check marks it <i>Sent</i> once the mail
+			server has taken it, or <i>Failed</i> with the reason (for example a rejected address or an unsubscribed recipient).</td></tr>
+		<tr><td>Sent</td><td>Accepted by the mail server, or logged only if <i>Dry Run</i> is ticked on the draft. A sent draft is
+			kept as a record: nobody can change or delete it.</td></tr>
 		<tr><td>Failed</td><td>Could not be sent; see <i>Error</i>. A Collections Manager can <b>Retry</b> or <b>Cancel</b>.</td></tr>
 		<tr><td>Cancelled</td><td>Rejected or cancelled by a person (with a reason), or cancelled because the invoices were paid
 			or the customer must not be contacted.</td></tr>
@@ -126,10 +135,14 @@
 	<ul>
 		<li><b>Quiet Hours Start / End</b> and <b>Holiday List</b>: when emails must not go out.</li>
 		<li><b>Daily Cap Per Customer</b>: the most reminders one customer gets in a day.</li>
-		<li><b>Minimum Outstanding</b>: customers owing less are skipped. <b>High Value Threshold</b>: larger totals are flagged for attention.</li>
+		<li><b>Minimum Outstanding</b>: customers owing less are skipped.</li>
+		<li><b>Amount Limits by Currency</b>: one row per currency with the <b>High Value Threshold</b> (larger totals always
+			need approval) and the auto-send maximum used in a later phase. Amounts are compared in the draft&rsquo;s own currency;
+			a draft in a currency without a row always needs approval.</li>
 		<li><b>Draft Expiry Days</b>: unsent drafts older than this expire (0 turns expiry off).</li>
 		<li><b>Sender Email Account</b>: the account reminders are sent from (the default outgoing account if empty).</li>
-		<li><b>Block Approving Your Own Edits</b>: when ticked, a person who edited a draft&rsquo;s text cannot approve it.</li>
+		<li><b>Block Approving Your Own Edits</b>: when ticked, a person who edited a draft&rsquo;s text or recipients cannot approve it.</li>
+		<li><b>Collections Executives Can Approve</b>: on by default. Untick it so that only Collections Managers approve.</li>
 	</ul>
 
 	<h3>Collection Rules: the reminder steps</h3>
@@ -143,8 +156,9 @@
 		<tr><td>Overdue 15</td><td>15</td><td>Firmer reminder</td></tr>
 		<tr><td>Final</td><td>30</td><td>Final notice</td></tr>
 	</table>
-	<p>Leave <b>Customer Group</b> empty for rules that apply to everyone. A group that has its own rules uses only those,
-		so a group can have its own pace. When two rules have the same offset, the higher <b>Priority</b> wins. Each rule
+	<p>Leave <b>Applies to Customer Group</b> empty for rules that apply to everyone. A rule for a group is added to
+		those: it replaces a general rule only when it has the same stage name or the same days offset, so the other general
+		steps still apply to that group. When two rules have the same offset, the higher <b>Priority</b> wins. Each rule
 		uses an <b>Email Template</b>; the template may use only the fields Due Nudge provides, such as
 		<code>customer_name</code>, <code>invoice_table</code> and <code>total_outstanding_formatted</code>, and is checked
 		when the rule is saved.</p>

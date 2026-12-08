@@ -144,3 +144,75 @@ Full suite: **115 tests, all pass**. Decisions are recorded in `docs/SPEC.md` se
   without GST setup. Collections do not depend on it.
 - Site timezone: set Asia/Kolkata on the pilot site (the test site uses ERPNext's test default).
 - Manual browser cases and the demo to the ticket owner (steps in `PHASE1_TEST_STEPS.md`).
+
+## Rework after the external review (2026-12-08)
+
+Source: `docs/PHASE1_FIXES_PROMPT.md`. Each item was first reproduced with a failing test
+(`due_nudge/tests/test_review_repro.py`, marked expected-failure), then fixed; the marker was removed
+once the fix passed. Decisions D-1 to D-6 and the design choices are in `docs/SPEC.md` section 16.
+Full suite after the rework: **191 tests, OK** on the dev site `duenudge.test` (with the ticket data) and on a
+new site `dnci.test`; ruff check and format clean.
+**Phase 1 is not signed off**: that is for the ticket owner after retest.
+
+| To-Do | Fix | Tests |
+|---|---|---|
+| 1, 2, 3, 11, 12, D-1, D-2 | New Collection Reminder DocType: one record per instalment, stage and channel with a unique key. The scan stages each instalment and skips those already reminded (Pending, Failed, Rejected, real Sent). Dry-run sends never block (D-1); rejected drafts are not recreated for the same stage (D-2). Pre-send refresh re-picks the stage from the instalments still due. Patch backfills records for existing drafts. | repro 01, 02, 03, 11, 12; `test_collection_reminder.py` |
+| D-3 | General rules apply to every customer; a group rule replaces one only with the same stage name or offset. | repro D-3; `test_rules.py` |
+| 4, D-5 | Credits on account from the Payment Ledger reduce the amount chased (credit note to its invoice first, then oldest first); ledger amount, credit and net on each line; "Less" row in the email; re-read at send time. | repro 04 ×2; `test_credits.py` |
+| 5 | Profile found by its customer link and renamed with the Customer; merge keeps do-not-contact; patch for profiles left behind. | repro 05; `test_customer_rename.py` |
+| 6 | Draft stays Sending until the Email Queue row is Sent; Error/Expired or unsubscribed → Failed; hourly `reconcile_email_status` replaces `recover_stuck_sending`; Sending counts toward the cap. | repro 06; `test_sending.py` (TC-061 simulated) |
+| 7 | Recipients re-read at send time unless edited by hand; addresses used stored in *Sent To*. | repro 07; `test_sending.py` |
+| 8 | Sent drafts cannot be saved or deleted by anyone; Manager delete permission removed. | repro 08 ×2; `test_collection_draft.py` |
+| 9 | Edit and approve in one save blocked when "Block approving your own edits" is on; To/CC count as edits. | repro 09; `test_collection_draft.py` |
+| D-6 | Setting "Collections Executives Can Approve" (on by default); P6-TC-04 and AC-6.16 reworded to use it. | repro D-6; `test_collection_draft.py`, `test_install.py` |
+| 10 | Send locks the customer row (before the draft) and counts with a locking read; scan supersede re-checks under a row lock; unique key stops duplicate drafts. | `test_concurrency.py`: 4 scenarios × 5 runs in real threads |
+| 16 | Scan commits per customer, so the naming-series lock is short. | `test_concurrency.py` (fails with a lock wait timeout without the fix) |
+| 37 | Daily scan in `daily_long`; hourly send stops after 200 drafts or 4 minutes. | repro 37; `test_sending.py` |
+| 39 | A deferred send only notes its reason on a draft that is still Approved (row lock). | repro 39 |
+| 44 | Quiet hours 20:00–09:00 on install; patch repairs zero-length windows (seen on `dnfresh.test`). | `test_install.py`; fresh site `dnci.test` |
+| 13 | Rule field renamed `applies_to_group` (ERPNext no longer fills a default group); top group = general; patch. | repro 13; `test_collection_rule.py` |
+| 14 | Collections roles read Customer, Customer Group, Holiday List, Sales Invoice, Contact (install + one-time patch); Executive creates profiles. | repro 14 |
+| 15 | Workflow sync adds only rows never installed on the site. | repro 15; `test_install.py` |
+| 17 | StrictUndefined rendering and a trial render at template check; errors go to the run log. | repro 17; `test_drafts.py` |
+| 38 | List action "Reject / Cancel with reason" and `reject_drafts()`. The repro test was changed to call `reject_drafts`: Frappe's built-in bulk workflow action cannot ask for a reason, so it still refuses a rejection without one (with a message pointing to the new action). | repro 38; `test_collection_draft.py` |
+| 40 | Amount limits per currency (table); no row → manual approval; patch moves old values to the default company's currency. | repro 40; `test_approval.py` |
+| 41 | GitHub Actions: ruff and the full suite on MariaDB and Redis. | see below |
+| 36 | Not changed (report only), see below. | — |
+
+### Scan of the ticket data after the rework
+
+`ticket_data.create`, then a scan from a clean slate (inside a rolled-back transaction), as of 2026-12-08:
+
+| Customer | Result |
+|---|---|
+| C1 Alpha Traders | "Overdue 7", 50,000 |
+| C2 Beta Stores | "Final", 2 rows, 30,000 |
+| C3 Gamma Retail | skipped: do not contact |
+| C4 Delta Corp | skipped: no usable email |
+| C5 Epsilon Mart | **"Overdue 15"**, 30,000 (was "Retail Overdue 10"; D-3) |
+| C6 Zeta Agency | skipped: disabled |
+| C7 Eta Supplies | no draft (due in 5 days) |
+| C8 Theta Co | "Final", 30 rows, 138,750 |
+| RV1 Iota Wholesale | "Final", 3 rows, 41,000 |
+| RV2 Kappa Retail Hub | "Overdue 7": 25,000 less credit note 10,000 = 15,000 |
+| RV3 Lambda Distributors | "Overdue 7": advance 10,000 clears the 8,000 invoice and 2,000 of the 12,000 one; 1 row, 10,000 |
+| RV4 Mu Enterprises (Renamed) | skipped: do not contact (kept through the rename) |
+
+### Not fixed, or needs a decision
+
+- **To-Do 36 (report only):** the GitHub repository is **public** and has **no license file**. `hooks.py` says
+  `app_license = "custom"` and the Python file headers point to a `license.txt` that does not exist. Decisions
+  needed: keep the repository public or make it private; which license (proprietary "all rights reserved", or an
+  open-source one such as MIT or GPL-3.0); then add `license.txt`, and set `license` in `pyproject.toml`.
+- **CI (To-Do 41):** the workflow has not run on GitHub from here. Its steps were run by hand on a new site,
+  `dnci.test`: `new-site` with ERPNext and Due Nudge, `due_nudge.tests.setup.before_tests`, then the full suite:
+  **191 tests, OK**. The same new site also showed quiet hours 20:00 to 09:00 right after install (To-Do 44).
+- **Minimum Outstanding** is still a single amount with no currency (the review named only the high-value
+  threshold and auto-send maximum). On a multi-currency site it compares amounts in different currencies.
+  Proposal: move it into the per-currency rows too.
+- **Existing rules after To-Do 13:** on sites where ERPNext filled a rule's group with the user's default group,
+  the patch cannot tell that apart from a group chosen on purpose; only the top group is cleared. Check rules with
+  a group on existing sites.
+- **Credits in another currency (D-5):** credits are applied only where the receivable account currency is the
+  invoice currency; a USD invoice booked to an INR receivable account is chased at its ledger amount.
+- Earlier open items (TC-027 performance deferred, site timezone, manual browser cases) are unchanged.
