@@ -22,3 +22,10 @@ Read `CLAUDE.md` and `docs/SPEC.md` (sections 6, 10). We are building Phase 6 on
 10. Tests and docs: tests for report queries and the purge job; user documentation (`docs/USER_GUIDE.md`) covering setup, modes, approvals, templates and safe rollout.
 
 **When done:** run the tests, summarise, and open a pull request from a feature branch.
+
+## Additions from the external review (8 Dec 2026)
+
+- Worklist and dashboard totals must equal ERPNext's Accounts Receivable report, including advances and credit notes (same calculation as the Phase 1 rework).
+- Allow one template per language on a rule (a language-to-template table).
+- DPDP deletion: delete contact details and message text; keep invoices, payments and minimal audit records (amounts, dates, status, no message text). Have a lawyer check this before release.
+- The Executive-without-approval test (P6-TC-04) must use the Phase 1 setting that turns Executive approval off.

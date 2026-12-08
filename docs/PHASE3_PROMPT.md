@@ -22,3 +22,9 @@ Read `CLAUDE.md` and `docs/SPEC.md` (sections 3, 8, 9). We are building Phase 3 
 **Do not build yet:** AI features, Promise to Pay, Disputes, Semi-auto/Autopilot.
 
 **When done:** run the tests, summarise, note any gateway-specific behaviour, and open a pull request from a feature branch.
+
+## Additions from the external review (8 Dec 2026)
+
+- ERPNext v15 Payment Request links to only one document. Decision: one payment link per invoice first. Before building, propose how a draft with several invoices presents several links (for example a link for the oldest invoice only, or one message per invoice for pay-now links) and wait for my OK.
+- When the amount changes (bank payment, credit note, part payment), cancel the old link and create a new one. A customer must not be able to pay the old, higher amount.
+- Stop reminders for every kind of settlement: Payment Entry, Journal Entry and credit note. Use the same outstanding calculation (Payment Ledger) as the Phase 1 rework.
