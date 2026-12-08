@@ -110,7 +110,7 @@ Out of scope (later phases): WhatsApp, AI wording/classification, payment links,
 
 ## 4. Assumptions to confirm before building (ask the ticket owner)
 
-- A1: One draft per customer per scan. Its stage is the most advanced stage matched by any of the customer's invoices, and it lists all of that customer's invoices that currently match a rule (invoices keep their own days-overdue and outstanding on each row).
+- A1: One draft per customer per company and currency per scan. Its stage is the most advanced stage matched by any of the customer's open instalments, and it lists all of that customer's instalments that currently match a rule (each row keeps its own invoice, due date, days-overdue and outstanding). An instalment is a Payment Schedule row of the Sales Invoice; an invoice with no schedule counts as one instalment due on its due date.
 - A2: Customer Collection Profile is a separate DocType unless the implementer shows a strong reason for custom fields on Customer (decide and record).
 - A3: In dry-run, a draft that reaches the send step is marked Sent with a dry-run flag and a stored payload preview. No Email Queue record is created.
 - A4: Only the invoice's primary customer contact is used for email: first the profile's collections contact, then the customer's primary contact.
@@ -186,8 +186,8 @@ Configuration
 
 Scan and drafts
 - AC-04 The scan only considers submitted Sales Invoices with outstanding > 0, excluding cancelled invoices, returns/credit notes and invoices of disabled customers.
-- AC-05 Days overdue is calculated from the invoice due date, using the site timezone (Asia/Kolkata for this deployment).
-- AC-06 The scan creates at most one open draft per customer per run, and re-running the scan the same day creates no duplicates.
+- AC-05 Days overdue is calculated from each instalment's due date (Payment Schedule; the invoice due date when there is no schedule), using the site timezone (Asia/Kolkata for this deployment).
+- AC-06 The scan creates at most one open draft per customer per company and currency per run, and re-running the scan the same day creates no duplicates.
 - AC-07 An invoice is never reminded twice at the same stage; it moves to the next stage only when its days-overdue reaches that rule's offset.
 - AC-08 Customers with do-not-contact, no usable email address, or inactive status are skipped, and each skip is recorded with a reason in the Collection Run.
 - AC-09 If kill switch is on, the scan still runs but the Collection Run notes it, and no draft is sent later.
