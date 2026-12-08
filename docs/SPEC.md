@@ -189,3 +189,17 @@ Pilot: one internal or friendly client site first, manual mode for the first 2�
 - Aggregate drafts per customer vs per invoice (default: per customer)?
 - Which LLM provider/model and hosting for the AI calls?
 - Is v15 the only target at launch?
+
+## 15. Decisions recorded in Phase 1
+
+Agreed with the ticket owner during Phase 1 (see `docs/tickets/PHASE1_CHECK.md`).
+
+- **A1 Draft grouping:** one draft per customer per company and currency per scan. Its rows are the customer's open **instalments** (Payment Schedule rows; an invoice without a schedule is one instalment due on its due date). The draft's stage is the most advanced stage reached by its most overdue instalment.
+- **A2 Customer Collection Profile:** a separate DocType, not custom fields on Customer. It keeps ERPNext's Customer untouched and makes uninstall clean.
+- **A3 Dry run:** a draft that reaches the send step is marked Sent with `is_dry_run` and a stored payload preview. No Email Queue record is created.
+- **A4 / D2 Recipients:** To is the profile's collections contact, else the customer's primary contact, whichever has an email. The Customer's own email field is not used. Other profile contacts are CC'd only when "CC on email" is ticked on their row (off by default). Emails are read from Contact at draft time and checked again at send time.
+- **A5 Version:** Frappe/ERPNext v15 (15.130.0 / 15.128.0 on the dev bench). Code avoids APIs removed in v16.
+- **D1 Balance change after approval:** at send time the balances are re-read. Paid instalments are dropped and part-paid ones refreshed. If nothing remains, the draft is cancelled. If the message was not edited by hand, it is re-rendered with the new figures and sent. If it was edited by hand, it goes back to Pending Approval.
+- **D3 Workflow:** besides the ticket's transitions, the workflow keeps "Send Back" (Pending Approval → Draft) and "Retry" (Failed → Approved, Collections Manager). Rejecting from Pending Approval and cancelling an approved draft both require a reason.
+- **Kill switch:** blocks all sending. The daily scan still runs, so drafts are ready, and the run notes that the kill switch was on.
+- **Multi-company:** one global Collection Settings. Drafts never mix companies or currencies.
