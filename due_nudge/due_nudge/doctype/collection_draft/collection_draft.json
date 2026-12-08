@@ -23,6 +23,7 @@
   "cb2",
   "max_days_overdue",
   "trigger_invoice",
+  "trigger_due_date",
   "sb_invoices",
   "invoices",
   "sb_message",
@@ -165,7 +166,7 @@
    "read_only": 1
   },
   {
-   "description": "Most overdue invoice that selected the stage.",
+   "description": "Invoice of the most overdue instalment, which selected the stage.",
    "fieldname": "trigger_invoice",
    "fieldtype": "Link",
    "label": "Trigger Invoice",
@@ -362,12 +363,19 @@
    "label": "Provider Response",
    "options": "JSON",
    "read_only": 1
+  },
+  {
+   "description": "Due date of that instalment.",
+   "fieldname": "trigger_due_date",
+   "fieldtype": "Date",
+   "label": "Trigger Due Date",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 09:18:48.707924",
+ "modified": "2026-12-08 00:20:28.194637",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Draft",

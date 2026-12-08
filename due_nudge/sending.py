@@ -6,7 +6,7 @@ Order of checks for each draft (any failure stops the send):
 	3. Customer disabled / do-not-contact                              -> Cancelled
 	4. Daily cap per customer                                          -> defer
 	5. Recipient present                                               -> Failed
-	6. Pre-send balance check (re-read each Sales Invoice):
+	6. Pre-send balance check (re-read each instalment of each Sales Invoice):
 	     all paid                                                       -> Cancelled
 	     any balance changed                                            -> re-rendered, back to Pending Approval
 	7. Kill switch re-read right before handing off
@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import flt, getdate, now_datetime, split_emails
 
-from due_nudge import drafts, guards
+from due_nudge import drafts, guards, instalments
 from due_nudge.constants import (
 	APPROVED,
 	CANCELLED,
@@ -64,32 +64,44 @@ class PreSendResult:
 # ------------------------------------------------------------------ pre-send check
 
 
-def current_outstanding(sales_invoice: str) -> float:
-	"""Live outstanding for an invoice. Cancelled or missing invoices count as 0."""
-	row = frappe.db.get_value(
-		"Sales Invoice", sales_invoice, ["outstanding_amount", "docstatus"], as_dict=True
-	)
-	if not row or row.docstatus != 1:
-		return 0.0
-	return max(0.0, flt(row.outstanding_amount))
+def current_outstanding(sales_invoice: str, schedule_row: str = instalments.NO_SCHEDULE) -> float:
+	"""Live outstanding of one instalment (or of the whole invoice when it has no schedule).
+
+	Cancelled or missing invoices count as 0. Amounts are in the invoice currency.
+	"""
+	return _line_amount(instalments.live_outstanding_by_line(sales_invoice), schedule_row)
+
+
+def _line_amount(live: dict[str, float], schedule_row: str | None) -> float:
+	if schedule_row:
+		return flt(live.get(schedule_row, 0.0), 2)
+	# No schedule row recorded: the whole invoice (drafts made before instalment tracking).
+	return flt(sum(live.values()), 2)
 
 
 def pre_send_check(draft) -> PreSendResult:
-	"""Re-read every invoice on the draft and compare with the amounts at draft time."""
+	"""Re-read every instalment on the draft and compare with the amounts at draft time.
+
+	``current`` is keyed by the draft's child row name, since one invoice can have
+	several instalments on the same draft.
+	"""
 	current: dict[str, float] = {}
+	live_by_invoice: dict[str, dict[str, float]] = {}
 	changed = False
 	for row in draft.invoices:
-		now_amt = current_outstanding(row.sales_invoice)
-		current[row.sales_invoice] = now_amt
+		if row.sales_invoice not in live_by_invoice:
+			live_by_invoice[row.sales_invoice] = instalments.live_outstanding_by_line(row.sales_invoice)
+		now_amt = _line_amount(live_by_invoice[row.sales_invoice], row.schedule_row)
+		current[row.name] = now_amt
 		row.db_set("pre_send_outstanding", now_amt, update_modified=False)
-		if flt(now_amt, 2) != flt(row.outstanding_amount, 2):
+		if now_amt != flt(row.outstanding_amount, 2):
 			changed = True
 	total = flt(sum(current.values()), 2)
 	return PreSendResult(total=total, changed=changed, all_paid=total <= 0, current=current)
 
 
 def refresh_draft_after_change(draft, check: PreSendResult) -> None:
-	"""Drop paid invoices, update amounts, re-render the message from the template.
+	"""Drop paid instalments, update amounts, re-render the message from the template.
 
 	The draft goes back to Pending Approval: a human approved different numbers.
 	"""
@@ -104,13 +116,15 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> None:
 		currency=draft.currency,
 		as_of=as_of,
 	)
-	keep = [r for r in draft.invoices if check.current.get(r.sales_invoice, 0) > 0]
+	keep = [r for r in draft.invoices if check.current.get(r.name, 0) > 0]
 	for row in keep:
-		row.outstanding_amount = check.current[row.sales_invoice]
+		row.outstanding_amount = check.current[row.name]
 		row.days_overdue = days_overdue(row.due_date, as_of)
 		aging.invoices.append(
 			{
 				"sales_invoice": row.sales_invoice,
+				"schedule_row": row.schedule_row or "",
+				"payment_term": row.payment_term,
 				"posting_date": row.posting_date,
 				"due_date": row.due_date,
 				"days_overdue": row.days_overdue,

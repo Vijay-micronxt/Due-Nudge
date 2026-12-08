@@ -89,10 +89,18 @@ def resolve_recipients(customer: str, profile=None) -> tuple[list[str], list[str
 # ------------------------------------------------------------------ rendering
 
 
+def invoice_label(inv: dict) -> str:
+	"""Invoice number, plus the payment term when the line is one instalment of several."""
+	label = inv["sales_invoice"]
+	if inv.get("payment_term"):
+		label += f" ({inv['payment_term']})"
+	return label
+
+
 def invoice_table_html(invoices: list[dict], currency: str) -> str:
 	rows = "".join(
 		"<tr>"
-		f"<td>{escape_html(inv['sales_invoice'])}</td>"
+		f"<td>{escape_html(invoice_label(inv))}</td>"
 		f"<td>{formatdate(inv['posting_date'])}</td>"
 		f"<td>{formatdate(inv['due_date'])}</td>"
 		f"<td style='text-align:right'>{fmt_money(inv['outstanding_amount'], currency=currency)}</td>"
@@ -101,7 +109,7 @@ def invoice_table_html(invoices: list[dict], currency: str) -> str:
 	)
 	return (
 		"<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse'>"
-		"<thead><tr><th>Invoice</th><th>Date</th><th>Due Date</th><th>Outstanding</th></tr></thead>"
+		"<thead><tr><th>Invoice</th><th>Invoice Date</th><th>Due Date</th><th>Amount Due</th></tr></thead>"
 		f"<tbody>{rows}</tbody></table>"
 	)
 
@@ -115,6 +123,7 @@ def build_context(aging: CustomerAging, stage: str, contact_name: str | None, *,
 	invoices = [
 		{
 			**inv,
+			"label": invoice_label(inv),
 			"posting_date_formatted": formatdate(inv["posting_date"]),
 			"due_date_formatted": formatdate(inv["due_date"]),
 			"outstanding_formatted": fmt_money(inv["outstanding_amount"], currency=aging.currency),
@@ -151,7 +160,11 @@ def render_email(
 
 
 def find_duplicate(aging: CustomerAging, rule_name: str) -> str | None:
-	"""Existing live draft for the same customer, rule and trigger invoice."""
+	"""Existing live draft for the same customer, rule and trigger instalment.
+
+	Keyed on the instalment (invoice + due date) so a later instalment of the same
+	invoice can reach the same stage and be chased again.
+	"""
 	return frappe.db.get_value(
 		"Collection Draft",
 		{
@@ -160,6 +173,7 @@ def find_duplicate(aging: CustomerAging, rule_name: str) -> str | None:
 			"currency": aging.currency,
 			"rule": rule_name,
 			"trigger_invoice": aging.trigger_invoice,
+			"trigger_due_date": aging.trigger_due_date,
 			"status": ["in", DEDUPE_STATUSES],
 		},
 		"name",
@@ -209,6 +223,7 @@ def create_draft(
 			"total_outstanding": aging.total_outstanding,
 			"max_days_overdue": aging.key_days,
 			"trigger_invoice": aging.trigger_invoice,
+			"trigger_due_date": aging.trigger_due_date,
 			"recipients": ", ".join(to),
 			"cc": ", ".join(cc),
 			"email_template": rule["email_template"],
@@ -223,6 +238,8 @@ def create_draft(
 			"invoices",
 			{
 				"sales_invoice": inv["sales_invoice"],
+				"payment_term": inv.get("payment_term"),
+				"schedule_row": inv.get("schedule_row") or "",
 				"posting_date": inv["posting_date"],
 				"due_date": inv["due_date"],
 				"days_overdue": inv["days_overdue"],

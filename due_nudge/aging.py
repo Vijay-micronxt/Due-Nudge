@@ -1,4 +1,4 @@
-"""Aging scan: read open Sales Invoices, group per customer, create Collection Drafts.
+"""Aging scan: read open Sales Invoice instalments, group per customer, create Collection Drafts.
 
 One draft per (customer, company, currency). The scan creates drafts only;
 it never sends. Sending happens in ``due_nudge.sending`` after approval.
@@ -14,26 +14,19 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import add_days, add_to_date, date_diff, flt, getdate, now_datetime, nowdate
 
-from due_nudge import drafts, guards, rules
+from due_nudge import drafts, guards, instalments, rules
 from due_nudge.constants import CHANNEL_EMAIL, COLLECTIONS_MANAGER
 from due_nudge.settings import get_settings, is_kill_switch_on
-
-INVOICE_FIELDS = (
-	"name",
-	"customer",
-	"customer_name",
-	"customer_group",
-	"company",
-	"currency",
-	"posting_date",
-	"due_date",
-	"grand_total",
-	"outstanding_amount",
-)
 
 
 @dataclass
 class CustomerAging:
+	"""Open instalments of one customer in one company and currency.
+
+	``invoices`` holds one line per instalment (Payment Schedule row) that is due
+	or about to be due; an invoice with several instalments can appear more than once.
+	"""
+
 	customer: str
 	customer_name: str
 	customer_group: str | None
@@ -48,13 +41,21 @@ class CustomerAging:
 
 	@property
 	def key_days(self) -> int:
-		"""Days overdue of the most overdue invoice (negative = not yet due)."""
+		"""Days overdue of the most overdue instalment (negative = not yet due)."""
 		return max(i["days_overdue"] for i in self.invoices)
 
 	@property
+	def trigger_line(self) -> dict:
+		"""The instalment that drives the stage: most overdue, then invoice name for stability."""
+		return min(self.invoices, key=lambda i: (-i["days_overdue"], i["sales_invoice"], i["due_date"]))
+
+	@property
 	def trigger_invoice(self) -> str:
-		"""The invoice that drives the stage: most overdue, then oldest name for stability."""
-		return min(self.invoices, key=lambda i: (-i["days_overdue"], i["sales_invoice"]))["sales_invoice"]
+		return self.trigger_line["sales_invoice"]
+
+	@property
+	def trigger_due_date(self) -> dt.date:
+		return self.trigger_line["due_date"]
 
 
 def days_overdue(due_date, as_of) -> int:
@@ -62,42 +63,35 @@ def days_overdue(due_date, as_of) -> int:
 	return date_diff(getdate(as_of), getdate(due_date))
 
 
-def fetch_open_invoices(as_of, lookahead_days: int = 0) -> list[dict]:
-	"""Submitted Sales Invoices with a positive outstanding due on or before as_of + lookahead."""
-	return frappe.get_all(
-		"Sales Invoice",
-		filters={
-			"docstatus": 1,
-			"outstanding_amount": [">", 0],
-			"due_date": ["<=", add_days(getdate(as_of), max(0, lookahead_days))],
-		},
-		fields=list(INVOICE_FIELDS),
-		order_by="due_date asc, name asc",
-	)
+def fetch_open_lines(as_of, lookahead_days: int = 0) -> list[dict]:
+	"""Open instalments due on or before as_of + lookahead (see due_nudge.instalments)."""
+	return instalments.fetch_open_due_lines(add_days(getdate(as_of), max(0, lookahead_days)))
 
 
-def group_by_customer(invoice_rows: list[dict], as_of) -> list[CustomerAging]:
+def group_by_customer(lines: list[dict], as_of) -> list[CustomerAging]:
 	as_of = getdate(as_of)
 	groups: dict[tuple, CustomerAging] = {}
-	for row in invoice_rows:
-		key = (row["customer"], row["company"], row["currency"])
+	for line in sorted(lines, key=lambda r: (getdate(r["due_date"]), r["sales_invoice"])):
+		key = (line["customer"], line["company"], line["currency"])
 		if key not in groups:
 			groups[key] = CustomerAging(
-				customer=row["customer"],
-				customer_name=row.get("customer_name") or row["customer"],
-				customer_group=row.get("customer_group"),
-				company=row["company"],
-				currency=row["currency"],
+				customer=line["customer"],
+				customer_name=line.get("customer_name") or line["customer"],
+				customer_group=line.get("customer_group"),
+				company=line["company"],
+				currency=line["currency"],
 				as_of=as_of,
 			)
 		groups[key].invoices.append(
 			{
-				"sales_invoice": row["name"],
-				"posting_date": getdate(row["posting_date"]),
-				"due_date": getdate(row["due_date"]),
-				"days_overdue": days_overdue(row["due_date"], as_of),
-				"grand_total": flt(row["grand_total"]),
-				"outstanding_amount": flt(row["outstanding_amount"]),
+				"sales_invoice": line["sales_invoice"],
+				"schedule_row": line.get("schedule_row") or "",
+				"payment_term": line.get("payment_term"),
+				"posting_date": getdate(line["posting_date"]),
+				"due_date": getdate(line["due_date"]),
+				"days_overdue": days_overdue(line["due_date"], as_of),
+				"grand_total": flt(line["grand_total"]),
+				"outstanding_amount": flt(line["outstanding_amount"]),
 			}
 		)
 	return list(groups.values())
@@ -169,9 +163,9 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler") -> str:
 		if guards.is_holiday(settings.holiday_list, as_of):
 			log.append({"note": "Holiday: drafts are created, sending waits for the next working day"})
 
-		invoice_rows = fetch_open_invoices(as_of, rules.max_lookahead_days(rule_list))
-		counts["invoices_scanned"] = len(invoice_rows)
-		customers = group_by_customer(invoice_rows, as_of)
+		lines = fetch_open_lines(as_of, rules.max_lookahead_days(rule_list))
+		counts["invoices_scanned"] = len({line["sales_invoice"] for line in lines})
+		customers = group_by_customer(lines, as_of)
 		counts["customers_scanned"] = len(customers)
 
 		for aging in customers:
