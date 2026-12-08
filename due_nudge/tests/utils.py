@@ -1,0 +1,233 @@
+"""Shared fixtures for Due Nudge tests. Dummy data only."""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+from frappe.utils import add_days, getdate, nowdate
+
+from due_nudge.constants import DEFAULT_EMAIL_TEMPLATE
+from due_nudge.setup.install import setup as due_nudge_setup
+
+ITEM = "_DN Test Service"
+
+# Core/ERPNext doctypes our DocTypes link to. The Frappe test runner would otherwise try
+# to build ERPNext's legacy test records for them; our tests create their own dummy data.
+EXTERNAL_DOCTYPES = [
+	"Company",
+	"Contact",
+	"Currency",
+	"Customer",
+	"Customer Group",
+	"Email Account",
+	"Email Template",
+	"Holiday List",
+	"Language",
+	"Sales Invoice",
+	"User",
+]
+NOON = dt.datetime.combine(getdate(), dt.time(12, 0))
+
+
+class DueNudgeTestCase(FrappeTestCase):
+	"""Each test runs inside a savepoint that is rolled back afterwards."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		due_nudge_setup()
+		ensure_item()
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		frappe.db.savepoint("dn_test")
+		clear_caches()
+		frappe.db.delete("Collection Rule")
+		frappe.db.delete("Collection Group Default")
+		set_settings(
+			enabled=1,
+			kill_switch=0,
+			dry_run=1,
+			default_mode="Manual",
+			email_enabled=1,
+			quiet_hours_start=None,
+			quiet_hours_end=None,
+			holiday_list=None,
+			daily_cap_per_customer=1,
+			high_value_threshold=0,
+			minimum_outstanding=0,
+			draft_expiry_days=7,
+		)
+
+	def tearDown(self):
+		frappe.db.rollback(save_point="dn_test")
+		clear_caches()
+		frappe.set_user("Administrator")
+
+
+def clear_caches():
+	frappe.clear_document_cache("Collection Settings", "Collection Settings")
+	frappe.clear_document_cache("Customer Collection Profile")
+	frappe.local.message_log = []
+	frappe.local.outgoing_email_account = {}  # Frappe caches the outgoing account per request
+
+
+def get_company() -> str:
+	return (
+		frappe.defaults.get_global_default("company") or frappe.get_all("Company", pluck="name", limit=1)[0]
+	)
+
+
+def set_settings(**values):
+	"""Write settings directly (bypasses controller side effects)."""
+	frappe.db.set_single_value("Collection Settings", values)
+	clear_caches()
+
+
+def ensure_item():
+	if not frappe.db.exists("Item", ITEM):
+		frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": ITEM,
+				"item_name": ITEM,
+				"item_group": "Services" if frappe.db.exists("Item Group", "Services") else "All Item Groups",
+				"stock_uom": "Nos",
+				"is_stock_item": 0,
+			}
+		).insert(ignore_permissions=True)
+
+
+def ensure_customer_group(name: str, parent: str = "All Customer Groups", is_group: int = 0) -> str:
+	if not frappe.db.exists("Customer Group", name):
+		frappe.get_doc(
+			{
+				"doctype": "Customer Group",
+				"customer_group_name": name,
+				"parent_customer_group": parent,
+				"is_group": is_group,
+			}
+		).insert(ignore_permissions=True)
+	return name
+
+
+def make_customer(
+	name: str | None = None, group: str | None = None, email: str | None = "billing@example.com"
+):
+	name = name or f"_DN Customer {frappe.generate_hash(length=6)}"
+	customer = frappe.get_doc(
+		{
+			"doctype": "Customer",
+			"customer_name": name,
+			"customer_group": group or ensure_customer_group("_DN Default Group"),
+			"territory": frappe.db.get_value("Territory", {"is_group": 0}, "name") or "All Territories",
+		}
+	).insert(ignore_permissions=True)
+	if email:
+		contact = make_contact(customer.name, email)
+		customer.db_set("customer_primary_contact", contact)
+	return customer.name
+
+
+def make_contact(customer: str, email: str, first_name: str = "Asha") -> str:
+	contact = frappe.get_doc(
+		{
+			"doctype": "Contact",
+			"first_name": first_name,
+			"last_name": "Test",
+			"email_ids": [{"email_id": email, "is_primary": 1}],
+			"links": [{"link_doctype": "Customer", "link_name": customer}],
+		}
+	).insert(ignore_permissions=True)
+	return contact.name
+
+
+def make_invoice(
+	customer: str, amount: float = 1000, days_overdue: int = 10, submit: bool = True, as_of=None
+):
+	"""Sales Invoice whose due date is `days_overdue` days before as_of (negative = due in future)."""
+	as_of = getdate(as_of or nowdate())
+	due = add_days(as_of, -days_overdue)
+	posting = min(getdate(due), as_of)
+	posting = add_days(posting, -5)
+	company = get_company()
+	si = frappe.get_doc(
+		{
+			"doctype": "Sales Invoice",
+			"customer": customer,
+			"company": company,
+			"set_posting_time": 1,
+			"posting_date": posting,
+			"due_date": due,
+			"currency": frappe.get_cached_value("Company", company, "default_currency"),
+			"items": [{"item_code": ITEM, "qty": 1, "rate": amount}],
+		}
+	)
+	si.insert(ignore_permissions=True)
+	if submit:
+		si.submit()
+	return si
+
+
+def ensure_outgoing_email_account() -> str:
+	"""Dummy outgoing account so frappe.sendmail can queue. Never connects (no password, fake host)."""
+	name = "_DN Test Outgoing"
+	if not frappe.db.exists("Email Account", name):
+		frappe.get_doc(
+			{
+				"doctype": "Email Account",
+				"email_account_name": name,
+				"email_id": "collections@example.com",
+				"smtp_server": "smtp.example.invalid",
+				"enable_outgoing": 1,
+				"default_outgoing": 1,
+				"no_smtp_authentication": 1,
+				"enable_incoming": 0,
+			}
+		).insert(ignore_permissions=True)
+	return name
+
+
+def pay_invoice(sales_invoice: str, amount: float | None = None):
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	pe = get_payment_entry("Sales Invoice", sales_invoice, party_amount=amount)
+	pe.reference_no = "DN-TEST"
+	pe.reference_date = nowdate()
+	pe.insert(ignore_permissions=True)
+	pe.submit()
+	return pe
+
+
+def make_rule(stage: str, offset: int, group: str | None = None, **kw) -> str:
+	rule = frappe.get_doc(
+		{
+			"doctype": "Collection Rule",
+			"enabled": 1,
+			"stage_name": stage,
+			"days_offset": offset,
+			"customer_group": group,
+			"channel": "Email",
+			"email_template": DEFAULT_EMAIL_TEMPLATE,
+			**kw,
+		}
+	).insert(ignore_permissions=True)
+	return rule.name
+
+
+def drafts_for(customer: str, **filters) -> list:
+	return frappe.get_all(
+		"Collection Draft",
+		filters={"customer": customer, **filters},
+		fields=["name", "status", "stage", "rule", "total_outstanding", "trigger_invoice"],
+		order_by="creation asc",
+	)
+
+
+def approve(draft_name: str):
+	from frappe.model.workflow import apply_workflow
+
+	doc = frappe.get_doc("Collection Draft", draft_name)
+	return apply_workflow(doc, "Approve")

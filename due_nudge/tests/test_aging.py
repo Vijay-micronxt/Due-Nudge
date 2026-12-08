@@ -1,0 +1,221 @@
+import frappe
+from frappe.utils import add_days, getdate, nowdate
+
+from due_nudge import aging
+from due_nudge.constants import EXPIRED, PENDING_APPROVAL
+from due_nudge.tests.utils import (
+	DueNudgeTestCase,
+	drafts_for,
+	make_customer,
+	make_invoice,
+	make_rule,
+	set_settings,
+)
+
+
+class TestAgingHelpers(DueNudgeTestCase):
+	def test_days_overdue(self):
+		self.assertEqual(aging.days_overdue("2026-01-01", "2026-01-11"), 10)
+		self.assertEqual(aging.days_overdue("2026-01-11", "2026-01-11"), 0)
+		self.assertEqual(aging.days_overdue("2026-01-14", "2026-01-11"), -3)
+
+	def test_group_by_customer(self):
+		rows = [
+			dict(
+				name="SI-1",
+				customer="A",
+				customer_name="A",
+				customer_group="G",
+				company="C",
+				currency="INR",
+				posting_date="2026-01-01",
+				due_date="2026-01-01",
+				grand_total=100,
+				outstanding_amount=100,
+			),
+			dict(
+				name="SI-2",
+				customer="A",
+				customer_name="A",
+				customer_group="G",
+				company="C",
+				currency="INR",
+				posting_date="2026-01-05",
+				due_date="2026-01-20",
+				grand_total=50,
+				outstanding_amount=40,
+			),
+			dict(
+				name="SI-3",
+				customer="A",
+				customer_name="A",
+				customer_group="G",
+				company="C",
+				currency="USD",
+				posting_date="2026-01-05",
+				due_date="2026-01-05",
+				grand_total=10,
+				outstanding_amount=10,
+			),
+			dict(
+				name="SI-4",
+				customer="B",
+				customer_name="B",
+				customer_group="G",
+				company="C",
+				currency="INR",
+				posting_date="2026-01-05",
+				due_date="2026-01-05",
+				grand_total=70,
+				outstanding_amount=70,
+			),
+		]
+		groups = {(g.customer, g.currency): g for g in aging.group_by_customer(rows, "2026-01-11")}
+		self.assertEqual(len(groups), 3)
+		a = groups[("A", "INR")]
+		self.assertEqual(a.total_outstanding, 140)
+		self.assertEqual(a.key_days, 10)
+		self.assertEqual(a.trigger_invoice, "SI-1")
+		self.assertEqual(sorted(i["days_overdue"] for i in a.invoices), [-9, 10])
+
+
+class TestAgingScan(DueNudgeTestCase):
+	def setUp(self):
+		super().setUp()
+		make_rule("Pre-due", -3)
+		make_rule("Due", 0)
+		self.rule7 = make_rule("+7", 7)
+		self.rule30 = make_rule("+30", 30)
+
+	def run_scan(self, as_of=None):
+		return frappe.get_doc("Collection Run", aging.run_scan(as_of=as_of, triggered_by="Manual"))
+
+	def test_fetch_respects_lookahead(self):
+		customer = make_customer()
+		overdue = make_invoice(customer, 100, days_overdue=5)
+		soon = make_invoice(customer, 100, days_overdue=-2)
+		later = make_invoice(customer, 100, days_overdue=-10)
+		draft_si = make_invoice(customer, 100, days_overdue=5, submit=False)
+		names = {r.name for r in aging.fetch_open_invoices(nowdate(), 3)}
+		self.assertIn(overdue.name, names)
+		self.assertIn(soon.name, names)
+		self.assertNotIn(later.name, names)
+		self.assertNotIn(draft_si.name, names)
+
+	def test_scan_creates_one_aggregated_draft_per_customer(self):
+		customer = make_customer()
+		si1 = make_invoice(customer, 1000, days_overdue=10)
+		si2 = make_invoice(customer, 500, days_overdue=2)
+		run = self.run_scan()
+		self.assertEqual(run.status, "Completed")
+
+		drafts = drafts_for(customer)
+		self.assertEqual(len(drafts), 1)
+		draft = frappe.get_doc("Collection Draft", drafts[0].name)
+		self.assertEqual(draft.status, PENDING_APPROVAL)
+		self.assertEqual(draft.stage, "+7")
+		self.assertEqual(draft.rule, self.rule7)
+		self.assertEqual(draft.trigger_invoice, si1.name)
+		self.assertEqual(draft.total_outstanding, 1500)
+		self.assertEqual({r.sales_invoice for r in draft.invoices}, {si1.name, si2.name})
+		self.assertEqual(draft.approval_mode, "Manual")
+		self.assertEqual(draft.collection_run, run.name)
+		# Numbers in the message come from ERPNext data.
+		self.assertIn(si1.name, draft.body)
+		self.assertIn(si2.name, draft.body)
+		self.assertIn("billing@example.com", draft.recipients)
+		self.assertTrue(draft.subject)
+
+	def test_second_scan_does_not_duplicate(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=10)
+		self.run_scan()
+		run = self.run_scan()
+		self.assertEqual(len(drafts_for(customer)), 1)
+		self.assertGreaterEqual(run.skipped_duplicate, 1)
+
+	def test_next_stage_supersedes_open_draft(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=10)
+		self.run_scan()
+		later = add_days(getdate(), 25)  # now 35 days overdue
+		self.run_scan(as_of=later)
+		drafts = drafts_for(customer)
+		self.assertEqual([d.stage for d in drafts], ["+7", "+30"])
+		self.assertEqual([d.status for d in drafts], [EXPIRED, PENDING_APPROVAL])
+
+	def test_no_rule_reached(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=3)  # 3 days overdue
+		frappe.db.delete("Collection Rule", {"days_offset": ["<", 7]})  # cadence starts at +7
+		run = self.run_scan()
+		self.assertEqual(drafts_for(customer), [])
+		self.assertGreaterEqual(run.skipped_no_rule, 1)
+
+	def test_pre_due_reminder(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=-2)
+		self.run_scan()
+		self.assertEqual([d.stage for d in drafts_for(customer)], ["Pre-due"])
+
+	def test_do_not_contact_skipped(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=10)
+		frappe.get_doc(
+			{"doctype": "Customer Collection Profile", "customer": customer, "do_not_contact": 1}
+		).insert()
+		run = self.run_scan()
+		self.assertEqual(drafts_for(customer), [])
+		self.assertGreaterEqual(run.skipped_do_not_contact, 1)
+
+	def test_minimum_outstanding(self):
+		customer = make_customer()
+		make_invoice(customer, 50, days_overdue=10)
+		set_settings(minimum_outstanding=100)
+		run = self.run_scan()
+		self.assertEqual(drafts_for(customer), [])
+		self.assertGreaterEqual(run.skipped_below_minimum, 1)
+
+	def test_kill_switch_skips_scan(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=10)
+		set_settings(kill_switch=1)
+		run = self.run_scan()
+		self.assertEqual(run.status, "Skipped")
+		self.assertEqual(run.skip_reason, "Kill switch is on")
+		self.assertEqual(drafts_for(customer), [])
+
+	def test_disabled_skips_scan(self):
+		set_settings(enabled=0)
+		run = self.run_scan()
+		self.assertEqual(run.status, "Skipped")
+
+	def test_holiday_still_creates_drafts(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=10)
+		hl = frappe.get_doc(
+			{
+				"doctype": "Holiday List",
+				"holiday_list_name": "_DN Scan Holidays",
+				"from_date": add_days(getdate(), -5),
+				"to_date": add_days(getdate(), 5),
+				"holidays": [{"holiday_date": getdate(), "description": "Test"}],
+			}
+		).insert()
+		set_settings(holiday_list=hl.name)
+		run = self.run_scan()
+		self.assertEqual(len(drafts_for(customer)), 1)
+		self.assertIn("Holiday", run.log)
+
+	def test_high_value_escalation_recorded(self):
+		customer = make_customer()
+		make_invoice(customer, 90000, days_overdue=10)
+		set_settings(high_value_threshold=50000)
+		self.run_scan()
+		draft = frappe.get_doc("Collection Draft", drafts_for(customer)[0].name)
+		self.assertIn("high-value", draft.approval_reasons)
+		self.assertEqual(draft.status, PENDING_APPROVAL)
+
+	def test_settings_record_last_run(self):
+		run = self.run_scan()
+		self.assertEqual(frappe.db.get_single_value("Collection Settings", "last_run"), run.name)
