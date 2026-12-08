@@ -67,10 +67,16 @@ def is_daily_cap_reached(customer: str, cap: int, now: dt.datetime) -> bool:
 
 
 def get_profile(customer: str):
-	"""Customer Collection Profile as a dict, or None when the customer has none."""
-	if not frappe.db.exists("Customer Collection Profile", customer):
+	"""Customer Collection Profile as a dict, or None when the customer has none.
+
+	Found by its customer link, not its name, so it survives a Customer rename.
+	"""
+	from due_nudge.customer_events import profile_name
+
+	name = profile_name(customer)
+	if not name:
 		return None
-	return frappe.get_cached_doc("Customer Collection Profile", customer)
+	return frappe.get_cached_doc("Customer Collection Profile", name)
 
 
 def is_do_not_contact(profile, channel: str = CHANNEL_EMAIL) -> bool:

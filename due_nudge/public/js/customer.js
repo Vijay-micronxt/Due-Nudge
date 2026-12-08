@@ -5,9 +5,11 @@ frappe.ui.form.on("Customer", {
 		frm.add_custom_button(
 			__("Collection Profile"),
 			() => {
-				frappe.db.exists("Customer Collection Profile", frm.doc.name).then((exists) => {
-					if (exists) {
-						frappe.set_route("Form", "Customer Collection Profile", frm.doc.name);
+				// Look up by the customer link, which follows a Customer rename.
+				frappe.db.get_value("Customer Collection Profile", { customer: frm.doc.name }, "name").then((r) => {
+					const name = r.message && r.message.name;
+					if (name) {
+						frappe.set_route("Form", "Customer Collection Profile", name);
 					} else {
 						frappe.new_doc("Customer Collection Profile", { customer: frm.doc.name });
 					}

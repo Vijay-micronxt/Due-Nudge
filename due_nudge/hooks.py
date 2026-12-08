@@ -175,6 +175,13 @@ required_apps = ["erpnext"]
 # ---------------
 # Hook on document methods and events
 
+doc_events = {
+	"Customer": {
+		"before_rename": "due_nudge.customer_events.before_rename",
+		"after_rename": "due_nudge.customer_events.after_rename",
+	}
+}
+
 # doc_events = {
 # 	"*": {
 # 		"on_update": "method",
