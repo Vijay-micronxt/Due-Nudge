@@ -104,7 +104,7 @@ Scan and drafts
 - AC-04 The scan only considers submitted Sales Invoices with outstanding > 0, excluding cancelled invoices, returns/credit notes and invoices of disabled customers.
 - AC-05 Days overdue is calculated from each instalment's due date (Payment Schedule; the invoice due date when there is no schedule), using the site timezone (Asia/Kolkata for this deployment).
 - AC-06 The scan creates at most one open draft per customer per company and currency per run, and re-running the scan the same day creates no duplicates.
-- AC-07 An invoice is never reminded twice at the same stage; it moves to the next stage only when its days-overdue reaches that rule's offset.
+- AC-07 An instalment is never reminded twice at the same stage (even when its draft held other invoices, or an older invoice of the same customer is at a later stage); it moves to the next stage only when its days-overdue reaches that rule's offset. Dry-run reminders do not count; a rejected draft is not recreated for the same stage.
 - AC-08 Customers with do-not-contact, no usable email address, or inactive status are skipped, and each skip is recorded with a reason in the Collection Run.
 - AC-09 If kill switch is on, the scan still runs but the Collection Run notes it, and no draft is sent later.
 - AC-10 A draft stores customer, stage, rule, channel, language, subject, body, invoice rows (invoice, due date, days overdue, outstanding at draft time), total outstanding and the resolved approval mode.
@@ -115,7 +115,7 @@ Approval
 - AC-13 Every new draft is Pending Approval; no draft can reach Sending without Approved.
 - AC-14 The workflow allows only: Draft → Pending Approval → Approved → Sending → Sent / Failed; and Pending Approval/Approved → Cancelled; stale drafts → Expired. Illegal transitions are blocked.
 - AC-15 Editing subject/body is allowed only before approval; edits are tracked in version history.
-- AC-16 Approver, approval time and (for rejections) the reason are recorded. Collections Executive can approve; a user cannot approve their own manual edits only if that option is enabled (default off).
+- AC-16 Approver, approval time and (for rejections) the reason are recorded. Collections Executive can approve by default, and a site setting can turn this off; a user cannot approve their own manual edits only if that option is enabled (default off). Both are enforced on the server, not only in the form.
 
 Sending
 - AC-17 Sending respects: kill switch, dry-run, quiet hours, holiday list, per-customer daily cap, do-not-contact. A blocked draft stays Approved with a note (deferral), except where the rule says cancel.
@@ -256,6 +256,8 @@ Priority: P1 must pass for sign-off; P2 should pass; P3 nice to have.
 | TC-083 | P2 | Uninstall/reinstall | uninstall app, reinstall | clean, data removal behaves as documented |
 
 ## 9. Definition of done
+
+- Added 8 Dec 2026: Phase 1 is signed off only after the rework (see `docs/PHASE1_FIXES_PROMPT.md`) is done and the P1 cases are retested, including multi-invoice and concurrency cases.
 
 - All P1 test cases pass on the dev bench; P2 failures are logged as follow-up tickets.
 - Unit tests committed and passing; test steps for manual cases documented in the pull request or `docs/`.

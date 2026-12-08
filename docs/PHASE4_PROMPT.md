@@ -24,3 +24,12 @@ Read `CLAUDE.md` and `docs/SPEC.md` (sections 6, 7, 8, 11). We are building Phas
 **Do not build yet:** Semi-auto/Autopilot, dashboards, regional languages.
 
 **When done:** run the tests, summarise, list prompts used and known weak spots, and open a pull request from a feature branch.
+
+## Additions from the external review (8 Dec 2026)
+
+- Pause reminders for an invoice while its promise to pay is open and not yet due (plus a grace period).
+- When a customer says "already paid", pause reminders for that invoice and create a task for accounts to verify.
+- Read email replies too: capture replies to reminder emails from the Frappe communication record, link them to the draft and customer, and classify them like WhatsApp replies.
+- Before any customer reply goes to the AI, remove private details (bank or card numbers, phone numbers, email addresses, ID numbers).
+- Use one status name for a failed AI check: Failed (the code used "Flagged").
+- Partial payment against a promise: kept for the amount paid, broken for the remainder, with a follow-up on the remainder.

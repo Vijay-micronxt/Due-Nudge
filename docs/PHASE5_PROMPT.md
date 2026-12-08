@@ -22,3 +22,9 @@ Read `CLAUDE.md` and `docs/SPEC.md` (sections 4, 6, 8). We are building Phase 5 
 10. Tests: precedence resolution, every forced escalation, undo window cancel, caps, kill switch with queued items, anomaly guard, audit entries.
 
 **When done:** run the tests, summarise the effective-mode matrix, and open a pull request from a feature branch. Do not enable Autopilot on any site by default.
+
+## Additions from the external review (8 Dec 2026)
+
+- After the kill switch is turned off, halted queued messages must resume (not become Failed), with no duplicate sends and with quiet hours, caps and the balance check applied again.
+- The anomaly limits (maximum messages per run and percent over the previous run) are settings per client, not fixed numbers.
+- If the undo window ends during quiet hours, send in the morning after quiet hours.

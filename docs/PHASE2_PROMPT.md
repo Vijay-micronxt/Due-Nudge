@@ -23,3 +23,11 @@ Read `CLAUDE.md` and `docs/SPEC.md` (sections 4, 5, 7, 8). We are building Phase
 **Do not build yet:** AI wording or reply classification, payment links, Promise to Pay, Disputes, Semi-auto/Autopilot.
 
 **When done:** run the tests, summarise, note anything in the Whats91 API that differs from the spec, and open a pull request from a feature branch.
+
+## Additions from the external review (8 Dec 2026)
+
+- Channel rule: WhatsApp first; email only as fallback when there is no valid WhatsApp number or the customer opted out. One shared daily cap per customer across channels. Tests for both channels together.
+- Keep the WhatsApp message short: total outstanding, number of invoices, and a PDF or payment link. Not a long invoice list. Check Whats91 template limits with a 30-invoice customer.
+- Consent: store where and when consent was given; STOP turns WhatsApp off and START turns it back on; both logged.
+- Whats91 wallet: alert Managers when the balance is low; when empty, pause WhatsApp sending with a clear reason instead of failing silently.
+- Add Delivered and Read statuses to the draft and update them from webhooks.

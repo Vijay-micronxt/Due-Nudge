@@ -4,19 +4,25 @@ Repo: https://github.com/Vijay-micronxt/Due-Nudge (branch `main`)
 Backoffice: Project PROJ-0029
 Read first (for every ticket): `CLAUDE.md`, `docs/SPEC.md`. Phase prompts for Claude Code: `docs/PHASE1_PROMPT.md` to `docs/PHASE6_PROMPT.md`.
 
-How to use this document: create one master ticket and 8 sub-tickets (Phase 1 to Phase 6 plus a Pilot ticket). Each ticket below starts with a header block (Subject, Parent, Blocked by, Priority, Assignee) followed by the description to paste. Dependencies run in order: Phase 1 → Phase 2 → Phase 3 → Phase 4 → Pilot → Phase 5 → Phase 6.
+How to use this document: create one master ticket and 9 sub-tickets (Phase 1, Phase 1 rework, Phases 2 to 6, and two pilot tickets). Each ticket below starts with a header block (Subject, Parent, Blocked by, Priority, Assignee) followed by the description to paste.
+
+Order: Phase 1 → Phase 1 rework → Phase 2 → Phase 3 → Phase 4. Pilot A (email only) starts after the rework and runs alongside Phases 2 to 4. Pilot B (full) starts after Phase 4 and Pilot A. Phase 5 follows Pilot B, then Phase 6.
+
+Updated 8 Dec 2026 after the external review (Due_Nudge_Review_and_ToDo.xlsx). Sections titled "Added after external review" contain the new requirements.
 
 Ticket list
 
 | # | Subject | Parent | Blocked by | Priority |
 |---|---|---|---|---|
 | M | Due Nudge: AI collections app for ERPNext | none | none | High |
-| 1 | Due Nudge Phase 1: Foundation (review and test) | M | none | High |
-| 2 | Due Nudge Phase 2: WhatsApp via Whats91 | M | 1 | Medium |
+| 1 | Due Nudge Phase 1: Foundation (testing / rework) | M | none | High |
+| R | Due Nudge Phase 1 rework: fixes from external review | M | 1 | High |
+| 2 | Due Nudge Phase 2: WhatsApp via Whats91 | M | R | Medium |
 | 3 | Due Nudge Phase 3: Payment links and auto-stop on payment | M | 2 | Medium |
 | 4 | Due Nudge Phase 4: AI wording, replies, Promise to Pay, Disputes | M | 3 | Medium |
-| P | Due Nudge Pilot: run in Manual mode on one site (2 to 3 weeks) | M | 4 | High |
-| 5 | Due Nudge Phase 5: Semi-auto and Autopilot with guardrails | M | P | Medium |
+| PA | Due Nudge Pilot A: email-only in Manual mode (2 to 3 weeks) | M | R | High |
+| PB | Due Nudge Pilot B: full pilot in Manual mode (2 to 3 weeks) | M | 4, PA | High |
+| 5 | Due Nudge Phase 5: Semi-auto and Autopilot with guardrails | M | PB | Medium |
 | 6 | Due Nudge Phase 6: Dashboards, languages, effectiveness reporting | M | 5 | Medium |
 
 Priority legend for test cases: P1 must pass for sign-off, P2 should pass, P3 nice to have.
@@ -53,35 +59,54 @@ Out of scope for now: Tally, voice-call agents, auto write-offs and credit notes
 
 ## Phase checklist
 
-- [ ] Phase 1 Foundation (coded; review and test)
+- [ ] Phase 1 Foundation (coded; in testing and rework)
+- [ ] Phase 1 rework from external review
+- [ ] Pilot A: email-only, Manual mode
 - [ ] Phase 2 WhatsApp via Whats91
 - [ ] Phase 3 Payment links and auto-stop on payment
 - [ ] Phase 4 AI wording, replies, Promise to Pay, Disputes
-- [ ] Pilot in Manual mode on one site (2 to 3 weeks)
+- [ ] Pilot B: full pilot in Manual mode
 - [ ] Phase 5 Semi-auto and Autopilot
 - [ ] Phase 6 Dashboards, languages, effectiveness reporting
 
 ## Inputs we need from the owner (blockers)
 
-- Before Phase 2: Whats91 API documentation, a sandbox/test number, credentials, Meta-approved template names.
-- Before Phase 4: LLM provider and model choice, API key storage decision.
-- Before Pilot: pilot site and a friendly client or internal company with real overdue invoices.
+- Before Phase 2: Whats91 API documentation, a sandbox/test number, credentials, Meta-approved template names (template approval can take time, so start early).
+- Before Phase 4: LLM provider and model choice (suggest testing two providers on about 50 real replies), key storage, and what data may be sent.
+- Before Pilot A: pilot client or company.
+- Pricing model (per site, per message or on success); meanwhile count usage per message, draft and AI call.
+- Repo visibility and license (the repo is currently public with no license).
 
-## Open decisions (from SPEC.md section 14)
+## Decisions recorded (8 Dec 2026)
 
-Pilot client site, pricing model, per-customer vs per-invoice drafts (default per customer), LLM provider and hosting, v15-only at launch or v16 too.
+- Dry-run does not count as sent; after dry-run, customers still get the real reminder for each stage.
+- A rejected draft is not recreated for the same stage; the customer is picked up again at the next stage.
+- General rules still apply to groups that have their own rules; a group rule overrides a general rule only for the same stage or offset.
+- Credit notes and advance payments reduce the amount chased.
+- A Collections Executive can approve by default; a setting can turn this off.
+- WhatsApp first, email only as fallback; one shared daily cap per customer across channels.
+- Payment links: one per invoice first.
+- A promise to pay of 50,000 with 20,000 paid is partly kept; the remainder is broken and followed up.
+- If the undo window ends in quiet hours, the message goes in the morning.
+- DPDP deletion: delete contact details and message text; keep invoices, payments and minimal audit records. Needs a lawyer's check.
+- v15 only at launch.
+- Pilot A (email only) starts as soon as the Phase 1 rework is done.
+
+## Open decisions
+
+Pilot client, pricing model, LLM provider and hosting, repo visibility and license.
 
 ## Done when
 
-All six phases signed off; Pilot completed in Manual mode with a short written result (messages sent, amounts collected, issues found); docs/USER_GUIDE.md published; open decisions recorded in SPEC.md.
+All phases signed off; Pilot A and Pilot B completed in Manual mode with a short written result each (messages sent, amounts collected, issues found); docs/USER_GUIDE.md published; open decisions recorded in SPEC.md.
 
 ---
 
-# TICKET 1 — PHASE 1: Foundation (review and test)
+# TICKET 1 — PHASE 1: Foundation (testing / rework)
 
-Subject: Due Nudge Phase 1: Foundation (review and test)
+Subject: Due Nudge Phase 1: Foundation (testing / rework)
 Parent: M | Blocked by: none | Priority: High | Assignee: (reviewer) / (tester)
-Note: Phase 1 is already coded on `main`. This ticket is for code review, test execution and sign-off. The full ticket follows.
+Note: Phase 1 is coded on `main`. An external review (8 Dec 2026) found problems with several invoices, overlapping jobs, credit notes and failed emails, so Phase 1 is NOT signed off. Status: testing / rework. Fixes are in Ticket R. This ticket stays open for retest, the remaining manual cases (real mailbox, browser buttons, timezone, multi-company) and the demo. The full ticket follows.
 
 
 Repo: https://github.com/Vijay-micronxt/Due-Nudge (work on `main` for now; nothing is live)
@@ -188,7 +213,7 @@ Scan and drafts
 - AC-04 The scan only considers submitted Sales Invoices with outstanding > 0, excluding cancelled invoices, returns/credit notes and invoices of disabled customers.
 - AC-05 Days overdue is calculated from each instalment's due date (Payment Schedule; the invoice due date when there is no schedule), using the site timezone (Asia/Kolkata for this deployment).
 - AC-06 The scan creates at most one open draft per customer per company and currency per run, and re-running the scan the same day creates no duplicates.
-- AC-07 An invoice is never reminded twice at the same stage; it moves to the next stage only when its days-overdue reaches that rule's offset.
+- AC-07 An instalment is never reminded twice at the same stage (even when its draft held other invoices, or an older invoice of the same customer is at a later stage); it moves to the next stage only when its days-overdue reaches that rule's offset. Dry-run reminders do not count; a rejected draft is not recreated for the same stage.
 - AC-08 Customers with do-not-contact, no usable email address, or inactive status are skipped, and each skip is recorded with a reason in the Collection Run.
 - AC-09 If kill switch is on, the scan still runs but the Collection Run notes it, and no draft is sent later.
 - AC-10 A draft stores customer, stage, rule, channel, language, subject, body, invoice rows (invoice, due date, days overdue, outstanding at draft time), total outstanding and the resolved approval mode.
@@ -199,7 +224,7 @@ Approval
 - AC-13 Every new draft is Pending Approval; no draft can reach Sending without Approved.
 - AC-14 The workflow allows only: Draft → Pending Approval → Approved → Sending → Sent / Failed; and Pending Approval/Approved → Cancelled; stale drafts → Expired. Illegal transitions are blocked.
 - AC-15 Editing subject/body is allowed only before approval; edits are tracked in version history.
-- AC-16 Approver, approval time and (for rejections) the reason are recorded. Collections Executive can approve; a user cannot approve their own manual edits only if that option is enabled (default off).
+- AC-16 Approver, approval time and (for rejections) the reason are recorded. Collections Executive can approve by default, and a site setting can turn this off; a user cannot approve their own manual edits only if that option is enabled (default off). Both are enforced on the server, not only in the form.
 
 Sending
 - AC-17 Sending respects: kill switch, dry-run, quiet hours, holiday list, per-customer daily cap, do-not-contact. A blocked draft stays Approved with a note (deferral), except where the rule says cancel.
@@ -341,6 +366,8 @@ Priority: P1 must pass for sign-off; P2 should pass; P3 nice to have.
 
 ## 9. Definition of done
 
+- Added 8 Dec 2026: Phase 1 is signed off only after Ticket R is done and this ticket's P1 cases are retested, including the multi-invoice and concurrency cases from Ticket R.
+
 - All P1 test cases pass on the dev bench; P2 failures are logged as follow-up tickets.
 - Unit tests committed and passing; test steps for manual cases documented in the pull request or `docs/`.
 - DocTypes exported; fresh install and migrate verified.
@@ -364,10 +391,108 @@ Priority: P1 must pass for sign-off; P2 should pass; P3 nice to have.
 
 ---
 
+# TICKET R — PHASE 1 REWORK: fixes from external review
+
+Subject: Due Nudge Phase 1 rework: fixes from external review
+Parent: M | Blocked by: Ticket 1 | Priority: High | Assignee: (dev, Claude Code) / (tester)
+Read: `docs/PHASE1_FIXES_PROMPT.md` (the build prompt), `docs/tickets/PHASE1_CHECK.md`, the review sheet Due_Nudge_Review_and_ToDo.xlsx (kept by the owner).
+
+## Summary
+
+The review tested Frappe 15.84 / ERPNext 15.90 on a separate site with dummy data and found that Phase 1 passes single-invoice tests but fails with several invoices, two jobs running together, credit notes and failed emails. Result: 63 Phase 1 tests, 51 pass, 2 fail, 5 partly, 5 not tested. Fix the 11 "fix first" items and the "before real customers" items, then retest. First reproduce each problem on our bench (Frappe 15.130 / ERPNext 15.128) with a failing test; if it does not reproduce, note it and skip.
+
+Out of scope: anything from Phases 2 to 6.
+
+## Decisions
+
+D-1 Dry-run does not count as sent. D-2 A rejected draft is not recreated for the same stage. D-3 General rules still apply to groups with their own rules (a group rule overrides only the same stage or offset). D-4 C7 is due in 5 days. D-5 Credit notes and advances reduce the amount chased. D-6 Executive approval is on by default with a setting to turn it off.
+
+## Design change to agree first
+
+Replace duplicate detection by "rule + the customer's oldest invoice" with a reminder record per company, customer, invoice instalment, stage and channel (status Pending, Sent, Failed, Cancelled, Rejected; flag for dry-run), protected by a database unique key. This one change fixes review items 1, 2, 3, 11 and 12. The developer proposes the structure before building.
+
+## Use cases
+
+- UC-R1 Customer with an old invoice at Final and a new large invoice: the new invoice is reminded at the right stage.
+- UC-R2 Two invoices in one draft, one paid: the paid one is never reminded again; the other is not reminded twice at the same stage.
+- UC-R3 Email fails: the team sees Failed with the reason, and one retry sends it; no second draft is created.
+- UC-R4 Credit note, advance or return: settled money is not chased.
+- UC-R5 Customer renamed: do-not-contact is kept.
+- UC-R6 Two jobs running together: limits and duplicates still hold.
+- UC-R7 Sent drafts are proof of what was sent and cannot be changed or deleted.
+- UC-R8 Dry-run week, then live: customers still get the real reminder.
+
+## Acceptance criteria
+
+- AC-R01 Reminder state is tracked per instalment and stage; the same instalment and stage is never reminded twice, except after a Cancelled record. Dry-run records never block a real reminder. A Rejected record blocks the same stage until the next stage.
+- AC-R02 An older invoice at a late stage never stops reminders for newer invoices of the same customer.
+- AC-R03 A Failed draft that can still be retried blocks the creation of a second draft for the same lines.
+- AC-R04 The amount chased is calculated like ERPNext's Accounts Receivable report (Payment Ledger), so credit notes and unlinked advances are subtracted.
+- AC-R05 The do-not-contact setting follows the customer through a rename.
+- AC-R06 A draft stays in Sending until the Email Queue row is Sent. If the row ends in Error or Expired, or the recipient is unsubscribed, the draft becomes Failed with the reason. An hourly job reconciles.
+- AC-R07 The recipient is read again at send time and the address actually used is stored on the draft.
+- AC-R08 After Sent, no field can be changed through the server by any role, and no role can delete a Sent draft.
+- AC-R09 With "block approving your own edits" on, a user who changed the recipient or body cannot approve in the same save (server-side).
+- AC-R10 Two sends running together respect the daily cap; two scans running together create no duplicates; a long scan never marks a Sent draft as Expired.
+- AC-R11 A fresh install has quiet hours 20:00 to 09:00 and a send at 22:00 or 02:00 is blocked.
+- AC-R12 After a refresh (for example the oldest invoice was paid), the stage is chosen again from the remaining lines.
+- AC-R13 A rule with a blank customer group applies to all customers.
+- AC-R14 The Collections roles can read Customer, Customer Group, Holiday List, Sales Invoice and Contact; Executive can create and edit a Customer Collection Profile.
+- AC-R15 Update/migrate does not give approval rights back to a role a client removed.
+- AC-R16 The scan saves in small steps (per customer) and does not block other documents that use the same numbering.
+- AC-R17 A wrong field inside the invoice-list loop of a template is caught at template check and before drafting; no raw template code reaches a customer.
+- AC-R18 The daily scan runs in the long-job queue.
+- AC-R19 Bulk reject from the list view works with one reason for all selected drafts.
+- AC-R20 A later send job never changes the note on a Sent draft.
+- AC-R21 Amount limits are set per currency.
+- AC-R22 Tests run automatically on every push to the repo (GitHub Actions).
+- AC-R23 Repo visibility and license decision recorded by the owner.
+- AC-R24 Full suite passes, including the new regression tests; `PHASE1_CHECK.md` lists each review item with its result.
+
+## Test cases
+
+| ID | P | Scenario | Expected |
+|---|---|---|---|
+| R-TC-01 | P1 | Customer has a 100 invoice at Final; new 500,000 invoice reaches 60 days | new invoice gets its reminder |
+| R-TC-02 | P1 | Invoices A and B in one "Overdue 7" draft; A paid; next day scan | B is not reminded again at "Overdue 7" |
+| R-TC-03 | P1 | Email fails; scan again; manager retries first draft | no second draft; only one email goes out |
+| R-TC-04 | P1 | Final sent in dry-run; dry-run turned off; scan | real Final reminder is created |
+| R-TC-05 | P1 | Invoice of 1,000 fully returned by a credit note | not chased |
+| R-TC-06 | P1 | Unlinked advance payment | amount chased is reduced |
+| R-TC-07 | P1 | Rename a do-not-contact customer; scan | no draft |
+| R-TC-08 | P1 | Mail server error after queueing; customer unsubscribed | draft Failed with reason, not Sent |
+| R-TC-09 | P1 | Contact email changed after approval | message goes to the new address; draft shows it |
+| R-TC-10 | P1 | Executive and Manager try to change or delete a Sent draft through the server | all blocked |
+| R-TC-11 | P1 | "Block own edits" on; Executive changes recipient and approves in one save | blocked on the server |
+| R-TC-12 | P1 | Two sends together, cap of 1 (repeat 10 times) | exactly one send each time |
+| R-TC-13 | P1 | Two scans together (repeat 10 times) | no duplicate drafts |
+| R-TC-14 | P1 | Long scan while a Sent draft exists | draft stays Sent |
+| R-TC-15 | P1 | Fresh install; send at 22:00 and 02:00 | both blocked |
+| R-TC-16 | P1 | 40-day invoice paid, 3-day invoice remains, message refreshed | stage is not Final |
+| R-TC-17 | P2 | Rule with blank group | applies to all customers |
+| R-TC-18 | P1 | User with only the Executive role | can use the queue and create a profile; no errors for reads |
+| R-TC-19 | P2 | Client removes Executive approval, then update/migrate | approval stays removed |
+| R-TC-20 | P2 | Open scan while another document with the same numbering saves | no wait, no failure |
+| R-TC-21 | P1 | Wrong field inside invoice-list template loop | blocked with a clear error; nothing sent |
+| R-TC-22 | P2 | Daily job type | runs in the long queue |
+| R-TC-23 | P2 | Select 10 drafts in the list and reject with one reason | all rejected with the reason |
+| R-TC-24 | P2 | Send job runs again with kill switch on | Sent draft note unchanged |
+| R-TC-25 | P2 | Limit of 100,000 with INR and USD invoices | limits applied per currency |
+| R-TC-26 | P2 | Push to the repo | CI runs tests |
+| R-TC-27 | P1 | Full suite and Phase 1 P1 retest | all pass |
+
+## Definition of done
+
+All P1 pass on our bench; each review item marked fixed, not reproducible, or deferred with a reason; PHASE1_CHECK.md updated; the tester signs off the retest; decisions D-1 to D-6 recorded in SPEC.md.
+
+Suggested sub-tasks: reproduce items with failing tests; reminder-record design and plan; amount calculation; email result and recipient; Sent-draft lock and server checks; concurrency; install defaults and permissions; template validation; queue and bulk reject; CI; retest.
+
+---
+
 # TICKET 2 — PHASE 2: WhatsApp via Whats91
 
 Subject: Due Nudge Phase 2: WhatsApp via Whats91
-Parent: M | Blocked by: Ticket 1 | Priority: Medium | Assignee: (dev) / (tester)
+Parent: M | Blocked by: Ticket R | Priority: Medium | Assignee: (dev) / (tester)
 Read: `docs/SPEC.md` sections 4, 5, 7, 8; `docs/PHASE2_PROMPT.md`.
 Needs from owner first: Whats91 API docs, sandbox number, credentials, Meta-approved template names.
 
@@ -447,6 +572,35 @@ All P1 tests pass; unit tests with mocked provider committed; one real sandbox r
 
 Suggested sub-tasks: provider layer; settings and template mapping; message log; sending integration; webhook; opt-out; phone handling; tests; sandbox test pass.
 
+## Added after external review (8 Dec 2026)
+
+Decisions: a customer with both channels gets WhatsApp first; email is only the fallback when there is no valid WhatsApp number or the customer opted out. One shared daily cap per customer across channels.
+
+Extra use cases
+- UC-2.10 Consent record: store where and when consent was given; STOP sets do-not-contact and START turns WhatsApp back on, both logged.
+- UC-2.11 Short message: the WhatsApp template carries total outstanding, number of invoices and a PDF or link, not a long invoice list. Check the limits with Whats91.
+- UC-2.12 Low balance: warn Managers when the Whats91 wallet is low; if it is empty, sending pauses with a clear reason instead of failing silently.
+
+Extra acceptance criteria
+- AC-2.15 Channel rule works as decided, with one shared daily cap across email and WhatsApp.
+- AC-2.16 Consent source and date are stored; STOP and START are both handled and logged.
+- AC-2.17 A customer with 30 open invoices gets a short message that fits the approved template.
+- AC-2.18 The draft has Delivered and Read statuses, and AC-2.09 updates them.
+- AC-2.19 Low Whats91 balance alerts Managers; an empty wallet pauses WhatsApp sending with a reason.
+
+Extra test cases
+
+| ID | P | Scenario | Expected |
+|---|---|---|---|
+| P2-TC-25 | P1 | Customer with email and WhatsApp | one WhatsApp message, no email |
+| P2-TC-26 | P1 | No WhatsApp number, has email | email fallback |
+| P2-TC-27 | P1 | One WhatsApp and one email within a day | shared cap blocks the second |
+| P2-TC-28 | P1 | STOP then START | opt-out then re-enabled; both logged |
+| P2-TC-29 | P2 | Consent stored on first contact | source and date present |
+| P2-TC-30 | P1 | Customer with 30 invoices | short message with total, count and PDF/link |
+| P2-TC-31 | P2 | Low balance, then empty wallet | alert; then pause with a reason |
+| P2-TC-32 | P2 | Delivered and Read webhooks | statuses visible on the draft |
+
 ---
 
 # TICKET 3 — PHASE 3: Payment links and auto-stop on payment
@@ -516,6 +670,24 @@ Out of scope: AI features, Promise to Pay, Disputes, Semi-auto/Autopilot.
 P1 pass on the dev bench with a sandbox gateway; unit tests committed; gateway-specific behaviour documented; reviewer sign-off.
 
 Suggested sub-tasks: settings; payments module; template variable wiring; Payment Entry hooks; partial/cancel handling; thank-you option; tests; sandbox test.
+
+## Added after external review (8 Dec 2026)
+
+Correction: an ERPNext v15 Payment Request links to only one document, so the "one link per customer" assumption C1 is replaced. Decision: one payment link per invoice first. Open point to settle before building: how a draft with several invoices shows several links (for example a link only for the oldest invoice, or one message per invoice for pay-now links).
+
+Extra acceptance criteria
+- AC-3.13 When the amount changes (bank payment, credit note, part payment), the old link is cancelled and a new link is created; the customer cannot pay the old, higher amount.
+- AC-3.14 Reminders stop for every kind of settlement: Payment Entry, Journal Entry and credit note, using the same outstanding calculation as the Phase 1 rework.
+- AC-3.15 Phase 6 totals and Phase 3 stopping use the same calculation.
+
+Extra test cases
+
+| ID | P | Scenario | Expected |
+|---|---|---|---|
+| P3-TC-15 | P1 | Link for 50,000; customer pays 20,000 by bank | old link cancelled; new link for 30,000 |
+| P3-TC-16 | P1 | Invoice settled by Journal Entry | reminders stop |
+| P3-TC-17 | P1 | Invoice settled by a credit note | reminders stop |
+| P3-TC-18 | P2 | Customer with 5 unpaid invoices | links follow the agreed presentation; each link matches its invoice |
 
 ---
 
@@ -600,12 +772,84 @@ Suggested sub-tasks: AI client and logging; drafting; validator; classifier; Pro
 ---
 
 
+## Added after external review (8 Dec 2026)
+
+Extra use cases
+- UC-4.9 Email replies: customer replies to a reminder email are captured and classified the same way as WhatsApp replies. No phase covered this before.
+- UC-4.10 Reminders pause while a promise to pay is open, until the promised date plus a grace period.
+- UC-4.11 When a customer says "already paid", reminders for that invoice pause until accounts verifies or a set number of days pass.
+
+Extra acceptance criteria
+- AC-4.14 No reminder is sent for an invoice while its promise is open and not yet due.
+- AC-4.15 An "already paid" claim pauses reminders for the invoice and creates a task for accounts to verify.
+- AC-4.16 Email replies are captured from the Frappe communication record, linked to the draft and customer, and classified; unmatched replies are logged.
+- AC-4.17 Before any customer reply goes to the AI, private details are removed (bank or card numbers, phone numbers, email addresses, ID numbers).
+- AC-4.18 The AI check status uses one name, Failed, in the ticket and in the code (the code used "Flagged").
+- AC-4.19 Partial payment against a promise: kept for the amount paid, broken for the remainder, with a follow-up on the remainder.
+
+Extra test cases
+
+| ID | P | Scenario | Expected |
+|---|---|---|---|
+| P4-TC-22 | P1 | "I will pay Friday"; scan on Wednesday | no reminder on Wednesday |
+| P4-TC-23 | P1 | "Already paid" with proof | reminders pause; accounts task created |
+| P4-TC-24 | P1 | Customer replies to the email: "goods were damaged" | captured, classified as dispute |
+| P4-TC-25 | P1 | Reply contains a bank account and phone number | both removed from the model request |
+| P4-TC-26 | P2 | AI check fails | status is Failed; a report on Failed finds it |
+| P4-TC-27 | P1 | Promise 50,000, payment 20,000 | partly kept; 30,000 broken and followed up |
+
 ---
 
-# TICKET P — PILOT: run in Manual mode on one site (2 to 3 weeks)
+# TICKET PA — PILOT A: email-only in Manual mode (2 to 3 weeks)
 
-Subject: Due Nudge Pilot: run in Manual mode on one site (2 to 3 weeks)
-Parent: M | Blocked by: Ticket 4 | Priority: High | Assignee: (product owner) / (collections user at pilot site)
+Subject: Due Nudge Pilot A: email-only in Manual mode (2 to 3 weeks)
+Parent: M | Blocked by: Ticket R | Priority: High | Assignee: (product owner) / (collections user at pilot site)
+
+## Summary
+
+Start learning early. As soon as the Phase 1 rework is done, run Due Nudge on one real or friendly site with email only, in Manual mode. Phases 2 to 4 continue to be built alongside.
+
+## Entry criteria
+
+- Ticket R signed off and all P1 tests pass.
+- Pilot site chosen; Asia/Kolkata set in System Settings; quiet hours 20:00 to 09:00; holidays loaded.
+- Baseline figures recorded before week 0: average days to collect, total overdue, overdue by customer group.
+- A short user guide ready for the collections user (extend the Due Nudge Tutorial page).
+- A named collections user will review and approve drafts daily.
+
+## Plan
+
+- Week 0: install, configure rules and templates, run in dry-run, compare drafts with what the team would have sent.
+- Week 1: go live in Manual mode for a small customer group.
+- Weeks 2 and 3: all customer groups; review edits, rejections and replies.
+
+## Metrics to record weekly
+
+Drafts created, approved, edited, rejected; emails sent, bounced, replied; amount collected within 7 days of a reminder; wrong or duplicate messages; complaints; time spent by the collections user.
+
+## Exit criteria
+
+- No message for a paid or settled invoice, no wrong amount, none outside quiet hours, none to a do-not-contact customer.
+- At least 90 percent of drafts approved without editing, or the reasons for edits are understood and fixed.
+- Kill switch tested live once.
+- Written report with metrics and issues, and a list of template wording changes.
+
+## Test cases
+
+| ID | P | Scenario | Expected |
+|---|---|---|---|
+| PA-TC-01 | P1 | Dry-run week vs team practice | differences logged and understood |
+| PA-TC-02 | P1 | Kill switch live drill | all sending stops and resumes |
+| PA-TC-03 | P1 | Paid or credited invoices | no reminders sent |
+| PA-TC-04 | P1 | Weekly metrics and baseline comparison | recorded |
+| PA-TC-05 | P2 | Customer feedback | complaints and positive replies logged |
+
+---
+
+# TICKET PB — PILOT B: full pilot in Manual mode (2 to 3 weeks)
+
+Subject: Due Nudge Pilot B: full pilot in Manual mode (2 to 3 weeks)
+Parent: M | Blocked by: Ticket 4 and Ticket PA | Priority: High | Assignee: (product owner) / (collections user at pilot site)
 
 ## Summary
 
@@ -613,7 +857,8 @@ Run Phases 1 to 4 on one real (or friendly) site in Manual mode for 2 to 3 weeks
 
 ## Entry criteria
 
-- Phases 1 to 4 signed off on the dev bench.
+- Phases 1 to 4 signed off on the dev bench, and Pilot A completed with its exit criteria met.
+- Whats91 production number, Meta-approved templates, payment gateway account and the AI provider are ready; the pilot site already runs email from Pilot A.
 - Pilot site chosen; Collection Settings: dry-run off only after a one-week dry-run, kill switch tested, Manual mode, Whats91 production number and Meta-approved templates ready.
 - A named collections user will review and approve drafts daily.
 
@@ -651,7 +896,7 @@ Drafts created, approved, edited, rejected; messages sent by channel; delivery a
 # TICKET 5 — PHASE 5: Semi-auto and Autopilot with guardrails
 
 Subject: Due Nudge Phase 5: Semi-auto and Autopilot with guardrails
-Parent: M | Blocked by: Pilot | Priority: Medium | Assignee: (dev) / (tester)
+Parent: M | Blocked by: Ticket PB | Priority: Medium | Assignee: (dev) / (tester)
 Read: `docs/SPEC.md` sections 4, 6, 8; `docs/PHASE5_PROMPT.md`.
 
 ## Summary
@@ -721,6 +966,21 @@ Allow messages to send without manual approval, safely. Complete the approval-mo
 P1 pass; effective-mode matrix documented; staging rehearsal on the pilot site with Semi-auto limited to one customer group and a rollback plan written; reviewer and owner sign-off.
 
 Suggested sub-tasks: approval module completion; escalation rules; undo window; anomaly guard; notifications; settings UI and confirmations; audit; tests; staged rehearsal.
+
+## Added after external review (8 Dec 2026)
+
+Extra acceptance criteria
+- AC-5.14 After the kill switch is turned off, halted queued messages resume instead of becoming Failed, with no duplicate sends and with the guardrails (quiet hours, caps, balance check) applied again.
+- AC-5.15 The "too many messages" limit and the percent-over-previous-run limit are settings per client, not fixed numbers.
+- AC-5.16 If the undo window ends during quiet hours, the message is sent after quiet hours (morning), not at once.
+
+Extra test cases
+
+| ID | P | Scenario | Expected |
+|---|---|---|---|
+| P5-TC-21 | P1 | Kill switch on for 10 minutes with 40 queued emails, then off | 40 resume once each; none Failed |
+| P5-TC-22 | P2 | Client with 500 overdue customers and a higher limit | run is not paused; a lower limit pauses it |
+| P5-TC-23 | P1 | Undo window ends at 22:30 | sends the next morning after quiet hours |
 
 ---
 
@@ -793,3 +1053,19 @@ Reporting, languages and polish: Collections Worklist, approval queue upgrades, 
 P1 pass; reports reconciled by the tester; performance numbers recorded; user guide reviewed by someone who did not write it; owner sign-off.
 
 Suggested sub-tasks: worklist; approval queue upgrades; promise tracker; effectiveness report; dashboard; languages; exports; retention and DPDP; performance; user guide; tests.
+
+## Added after external review (8 Dec 2026)
+
+Extra acceptance criteria
+- AC-6.13 Worklist and dashboard totals match ERPNext's Accounts Receivable report, including advances and credit notes (same calculation as the Phase 1 rework).
+- AC-6.14 A rule can hold one template per language (a language-to-template table); a customer's language selects the template.
+- AC-6.15 DPDP deletion deletes contact details and message text and keeps invoices, payments and minimal audit records (amounts, dates, status, no message text). Reviewed by a lawyer before release.
+- AC-6.16 P6-TC-04 uses a user for whom Executive approval is turned off by the Phase 1 setting, so Phases 1 and 6 agree.
+
+Extra test cases
+
+| ID | P | Scenario | Expected |
+|---|---|---|---|
+| P6-TC-18 | P1 | Customer with an advance and a credit note | totals equal the Accounts Receivable report |
+| P6-TC-19 | P1 | Rule with Hindi and Tamil templates | each customer gets the right one |
+| P6-TC-20 | P1 | DPDP delete for one customer | contact details and message text gone; invoices, payments and minimal audit kept |
