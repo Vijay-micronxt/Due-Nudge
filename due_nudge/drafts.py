@@ -17,7 +17,9 @@ from due_nudge.constants import (
 	APPROVED,
 	CHANNEL_EMAIL,
 	DEDUPE_STATUSES,
+	DRAFT,
 	EXPIRED,
+	FAILED,
 	OPEN_STATUSES,
 	PENDING_APPROVAL,
 )
@@ -50,40 +52,50 @@ def set_system_status(draft_name: str, status: str, reason: str | None = None, *
 # ------------------------------------------------------------------ recipients
 
 
+def _contact_email_and_name(contact: str | None) -> tuple[str | None, str | None]:
+	if not contact:
+		return None, None
+	row = frappe.db.get_value("Contact", contact, ["email_id", "first_name", "last_name"], as_dict=True)
+	if not row:
+		return None, None
+	name = " ".join(p for p in (row.first_name, row.last_name) if p) or None
+	return (row.email_id or None), name
+
+
 def resolve_recipients(customer: str, profile=None) -> tuple[list[str], list[str], str | None]:
 	"""Return (to, cc, contact_name) for email.
 
-	Order: profile collections contact -> customer's primary contact -> customer email.
-	CC: profile's other contacts marked "CC on Email".
+	To: the profile's collections contact, else the customer's primary contact
+	(the first of the two that has an email address). Nothing else is used.
+	CC: only other contacts on the profile that are explicitly marked "CC on Email" (opt-in).
+	Emails are read live from Contact, not from values copied onto the profile.
 	"""
+	candidates = [
+		profile.get("collections_contact") if profile else None,
+		frappe.db.get_value("Customer", customer, "customer_primary_contact"),
+	]
 	to: list[str] = []
 	contact_name = None
-
-	contact = profile.get("collections_contact") if profile else None
-	if not contact:
-		contact = frappe.db.get_value("Customer", customer, "customer_primary_contact")
-	if contact:
-		email, first, last = frappe.db.get_value(
-			"Contact", contact, ["email_id", "first_name", "last_name"]
-		) or (
-			None,
-			None,
-			None,
-		)
+	for contact in candidates:
+		email, name = _contact_email_and_name(contact)
 		if email:
 			to.append(email)
-		contact_name = " ".join(p for p in (first, last) if p) or None
-	if not to:
-		email = frappe.db.get_value("Customer", customer, "email_id")
-		if email:
-			to.append(email)
+			contact_name = name
+			break
 
 	cc: list[str] = []
 	if profile:
 		for row in profile.get("alt_contacts") or []:
-			if row.cc_on_email and row.email_id and row.email_id not in to and row.email_id not in cc:
-				cc.append(row.email_id)
+			if not row.cc_on_email:
+				continue
+			email, _name = _contact_email_and_name(row.contact)
+			if email and email not in to and email not in cc:
+				cc.append(email)
 	return to, cc, contact_name
+
+
+def has_usable_email(customer: str, profile=None) -> bool:
+	return bool(resolve_recipients(customer, profile)[0])
 
 
 # ------------------------------------------------------------------ rendering
@@ -147,9 +159,68 @@ def build_context(aging: CustomerAging, stage: str, contact_name: str | None, *,
 	}
 
 
+# Variables an Email Template may use. Keep in sync with build_context (a test checks this).
+CONTEXT_KEYS = frozenset(
+	{
+		"customer",
+		"customer_name",
+		"contact_name",
+		"company",
+		"currency",
+		"stage",
+		"invoices",
+		"invoice_count",
+		"invoice_table",
+		"total_outstanding",
+		"total_outstanding_formatted",
+		"max_days_overdue",
+		"today",
+	}
+)
+
+
+class TemplateVariableError(frappe.ValidationError):
+	pass
+
+
+def unknown_template_variables(template_name: str) -> list[str]:
+	"""Variables used by an Email Template that Due Nudge does not provide.
+
+	Frappe renders an unknown variable as literal ``{{ name }}`` text, which would
+	reach the customer; such templates are rejected instead.
+	"""
+	from jinja2 import TemplateSyntaxError, meta
+
+	template = frappe.get_doc("Email Template", template_name)
+	jenv = frappe.get_jenv()
+	allowed = CONTEXT_KEYS | set(jenv.globals)
+	unknown: set[str] = set()
+	for source in (template.subject or "", template.response_ or ""):
+		try:
+			unknown |= meta.find_undeclared_variables(jenv.parse(source)) - allowed
+		except TemplateSyntaxError as e:
+			frappe.throw(
+				frappe._("Email Template {0} has a syntax error: {1}").format(template_name, e),
+				TemplateVariableError,
+			)
+	return sorted(unknown)
+
+
+def validate_template(template_name: str) -> None:
+	unknown = unknown_template_variables(template_name)
+	if unknown:
+		frappe.throw(
+			frappe._("Email Template {0} uses unknown variables: {1}. Allowed: {2}").format(
+				template_name, ", ".join(unknown), ", ".join(sorted(CONTEXT_KEYS))
+			),
+			TemplateVariableError,
+		)
+
+
 def render_email(
 	template_name: str, aging: CustomerAging, stage: str, contact_name: str | None
 ) -> tuple[str, str]:
+	validate_template(template_name)
 	template = frappe.get_doc("Email Template", template_name)
 	subject = frappe.render_template(template.subject, build_context(aging, stage, contact_name, html=False))
 	body = frappe.render_template(template.response_, build_context(aging, stage, contact_name, html=True))
@@ -259,10 +330,7 @@ def create_draft(
 	)
 	draft.approval_mode = decision.mode
 	draft.approval_source = decision.source
-	reasons = list(decision.reasons)
-	if not to:
-		reasons.append("No email address found for this customer; add one before approving")
-	draft.approval_reasons = "\n".join(reasons)
+	draft.approval_reasons = "\n".join(decision.reasons)
 	draft.flags.ignore_permissions = True
 	draft.insert()
 
@@ -292,6 +360,37 @@ def expire_stale_drafts(settings=None, now=None) -> int:
 	for name in names:
 		set_system_status(name, EXPIRED, f"Not sent within {days} days")
 	return len(names)
+
+
+# ------------------------------------------------------------------ reject / cancel with a reason
+
+CANCELLABLE = (DRAFT, PENDING_APPROVAL, APPROVED, FAILED)
+
+
+@frappe.whitelist()
+def set_cancel_reason(draft: str, reason: str) -> None:
+	"""Store the reason before a Reject or Cancel workflow action.
+
+	Frappe's apply_workflow reloads the document from the database, so the reason
+	is written first; the controller then requires it for the move to Cancelled.
+	"""
+	doc = frappe.get_doc("Collection Draft", draft)
+	doc.check_permission("write")
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(frappe._("A reason is required."))
+	if doc.status not in CANCELLABLE:
+		frappe.throw(frappe._("A draft in status {0} cannot be rejected or cancelled.").format(doc.status))
+	doc.db_set("rejection_reason", reason, update_modified=False)
+
+
+@frappe.whitelist()
+def reject_draft(draft: str, reason: str, action: str = "Reject"):
+	"""Reject (or cancel) a draft with a reason in one call."""
+	from frappe.model.workflow import apply_workflow
+
+	set_cancel_reason(draft, reason)
+	return apply_workflow(frappe.get_doc("Collection Draft", draft), action)
 
 
 def payload_json(data: dict) -> str:

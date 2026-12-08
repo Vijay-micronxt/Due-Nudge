@@ -12,9 +12,31 @@ class CollectionRule(Document):
 	def validate(self):
 		if self.channel == CHANNEL_EMAIL and not self.email_template:
 			frappe.throw(_("Email Template is required for the Email channel."))
+		if self.email_template:
+			from due_nudge.drafts import validate_template
+
+			validate_template(self.email_template)
+		self.validate_unique_stage_name()
 		if abs(self.days_offset or 0) > 3650:
 			frappe.throw(_("Days Offset must be between -3650 and 3650."))
 		self.validate_no_ambiguous_duplicate()
+
+	def validate_unique_stage_name(self):
+		other = frappe.db.get_value(
+			"Collection Rule",
+			{
+				"stage_name": self.stage_name,
+				"customer_group": self.customer_group or ("is", "not set"),
+				"name": ("!=", self.name or ""),
+			},
+			"name",
+		)
+		if other:
+			frappe.throw(
+				_("Stage name {0} is already used by rule {1} for {2}.").format(
+					frappe.bold(self.stage_name), other, self.customer_group or _("all customer groups")
+				)
+			)
 
 	def validate_no_ambiguous_duplicate(self):
 		if not self.enabled:

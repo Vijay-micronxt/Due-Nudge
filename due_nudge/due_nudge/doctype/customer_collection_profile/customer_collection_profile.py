@@ -17,12 +17,19 @@ def contact_belongs_to(contact: str, customer: str) -> bool:
 
 class CustomerCollectionProfile(Document):
 	def validate(self):
-		if self.collections_contact and not contact_belongs_to(self.collections_contact, self.customer):
-			frappe.throw(
-				_("Contact {0} is not linked to customer {1}.").format(
-					self.collections_contact, self.customer
+		if self.collections_contact:
+			if not contact_belongs_to(self.collections_contact, self.customer):
+				frappe.throw(
+					_("Contact {0} is not linked to customer {1}.").format(
+						self.collections_contact, self.customer
+					)
 				)
-			)
+			if not frappe.db.get_value("Contact", self.collections_contact, "email_id"):
+				frappe.throw(
+					_("Collections contact {0} has no email address. Add one to the contact first.").format(
+						self.collections_contact
+					)
+				)
 		seen = set()
 		for row in self.alt_contacts:
 			if row.contact in seen or row.contact == self.collections_contact:
