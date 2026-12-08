@@ -45,6 +45,42 @@ CUSTOMERS = [
 	},
 ]
 
+# Scenarios from the Phase 1 review (docs/PHASE1_FIXES_PROMPT.md, section D).
+REVIEW_CUSTOMERS = [
+	# Several invoices at different stages: one draft at the most advanced stage, every line listed.
+	{
+		"key": "RV1",
+		"name": "Iota Wholesale",
+		"group": DEALERS,
+		"invoices": [(45, 20000), (20, 15000), (8, 6000)],
+	},
+	# Credit note of 10,000 against a 25,000 invoice: 15,000 is chased.
+	{
+		"key": "RV2",
+		"name": "Kappa Retail Hub",
+		"group": DEALERS,
+		"invoices": [(12, 25000)],
+		"credit_note": 10000,
+	},
+	# Unlinked advance of 10,000: clears the older 8,000 invoice and 2,000 of the newer one.
+	{
+		"key": "RV3",
+		"name": "Lambda Distributors",
+		"group": DEALERS,
+		"invoices": [(25, 8000), (10, 12000)],
+		"advance": 10000,
+	},
+	# Do-not-contact customer that is then renamed: still not contacted.
+	{
+		"key": "RV4",
+		"name": "Mu Enterprises",
+		"group": DEALERS,
+		"invoices": [(9, 7000)],
+		"do_not_contact": 1,
+		"rename_to": "Mu Enterprises (Renamed)",
+	},
+]
+
 USERS = [
 	("dn.manager@example.com", "Collections Manager"),
 	("dn.executive@example.com", "Collections Executive"),
@@ -83,6 +119,9 @@ def create() -> dict:
 			# disabled after invoicing, as the ticket asks
 			frappe.db.set_value("Customer", customer, "disabled", 1)
 		summary["customers"][spec["key"]] = customer
+
+	for spec in REVIEW_CUSTOMERS:
+		summary["customers"][spec["key"]] = ensure_review_customer(spec, company)
 
 	summary["rules"] = ensure_rules()
 	summary["users"] = ensure_users()
@@ -246,6 +285,64 @@ def make_invoice(customer: str, company: str, amount: float, days_overdue: int, 
 	return si.name
 
 
+def ensure_review_customer(spec: dict, company: str) -> str:
+	"""One review scenario customer; created once, then left as it is."""
+	if spec.get("rename_to") and frappe.db.exists("Customer", spec["rename_to"]):
+		return spec["rename_to"]
+	customer = ensure_customer(spec["name"], spec["group"])
+	if frappe.db.exists("Sales Invoice", {"customer": customer, "company": company, "docstatus": 1}):
+		return customer
+	invoices = [make_invoice(customer, company, amount, days) for days, amount in spec["invoices"]]
+	if spec.get("credit_note"):
+		make_credit_note(invoices[0], spec["credit_note"])
+	if spec.get("advance"):
+		make_advance(customer, company, spec["advance"])
+	if spec.get("do_not_contact"):
+		ensure_profile(customer, do_not_contact=1)
+	if spec.get("rename_to"):
+		customer = frappe.rename_doc("Customer", customer, spec["rename_to"], force=True)
+	return customer
+
+
+def make_credit_note(sales_invoice: str, amount: float) -> str:
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+
+	cn = make_sales_return(sales_invoice)
+	cn.items[0].qty = -1
+	cn.items[0].rate = amount
+	cn.insert(ignore_permissions=True)
+	cn.submit()
+	return cn.name
+
+
+def make_advance(customer: str, company: str, amount: float) -> str:
+	"""A customer payment not allocated to any invoice."""
+	receivable, cash = frappe.get_cached_value(
+		"Company", company, ["default_receivable_account", "default_cash_account"]
+	)
+	pe = frappe.get_doc(
+		{
+			"doctype": "Payment Entry",
+			"payment_type": "Receive",
+			"company": company,
+			"posting_date": nowdate(),
+			"party_type": "Customer",
+			"party": customer,
+			"paid_from": receivable,
+			"paid_to": cash,
+			"paid_amount": amount,
+			"received_amount": amount,
+			"source_exchange_rate": 1,
+			"target_exchange_rate": 1,
+			"reference_no": "DN-DEMO-ADVANCE",
+			"reference_date": nowdate(),
+		}
+	)
+	pe.insert(ignore_permissions=True)
+	pe.submit()
+	return pe.name
+
+
 def ensure_profile(customer: str, **values) -> str:
 	name = frappe.db.get_value("Customer Collection Profile", {"customer": customer})
 	doc = (
@@ -284,7 +381,7 @@ def ensure_rules() -> list[str]:
 
 def ensure_rule(stage: str, offset: int, group: str | None, priority: int) -> str:
 	name = frappe.db.get_value(
-		"Collection Rule", {"stage_name": stage, "customer_group": group or "All Customer Groups"}
+		"Collection Rule", {"stage_name": stage, "applies_to_group": group or ("is", "not set")}
 	)
 	if name:
 		return name
@@ -295,7 +392,7 @@ def ensure_rule(stage: str, offset: int, group: str | None, priority: int) -> st
 				"enabled": 1,
 				"stage_name": stage,
 				"days_offset": offset,
-				"customer_group": group,
+				"applies_to_group": group,
 				"priority": priority,
 				"channel": "Email",
 				"email_template": DEFAULT_EMAIL_TEMPLATE,
