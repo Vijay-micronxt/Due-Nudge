@@ -11,7 +11,7 @@ from typing import NamedTuple
 import frappe
 from frappe.utils import add_days, get_datetime, get_time, getdate
 
-from due_nudge.constants import CHANNEL_EMAIL, SENT
+from due_nudge.constants import CHANNEL_EMAIL, SENDING, SENT
 
 
 class GuardResult(NamedTuple):
@@ -47,13 +47,13 @@ def is_holiday(holiday_list: str | None, date) -> bool:
 
 
 def messages_sent_today(customer: str, now: dt.datetime) -> int:
-	"""Count of messages sent (or dry-run logged) to a customer on `now`'s date, all channels."""
+	"""Messages sent, queued (Sending) or dry-run logged to a customer on `now`'s date, all channels."""
 	day = getdate(now)
 	return frappe.db.count(
 		"Collection Draft",
 		[
 			["customer", "=", customer],
-			["status", "=", SENT],
+			["status", "in", [SENDING, SENT]],
 			["sent_on", ">=", f"{day} 00:00:00"],
 			["sent_on", "<", f"{add_days(day, 1)} 00:00:00"],
 		],

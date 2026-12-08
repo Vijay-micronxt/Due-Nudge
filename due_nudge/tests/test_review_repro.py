@@ -168,7 +168,6 @@ class TestSendingRepro(DueNudgeTestCase):
 		approve(d.name)
 		return c, d.name
 
-	@unittest.expectedFailure
 	def test_todo06_queued_email_is_not_shown_as_sent(self):
 		ensure_outgoing_email_account()
 		set_settings(dry_run=0)
@@ -180,7 +179,6 @@ class TestSendingRepro(DueNudgeTestCase):
 			"draft shown as Sent while the email is only queued",
 		)
 
-	@unittest.expectedFailure
 	def test_todo07_recipient_reread_at_send_time(self):
 		c, name = self._approved_draft()
 		contact = frappe.get_doc("Contact", frappe.db.get_value("Customer", c, "customer_primary_contact"))
@@ -190,7 +188,6 @@ class TestSendingRepro(DueNudgeTestCase):
 		payload = frappe.parse_json(frappe.db.get_value("Collection Draft", name, "sent_payload"))
 		self.assertEqual(payload["recipients"], ["new@example.com"])
 
-	@unittest.expectedFailure
 	def test_todo39_kill_switch_does_not_touch_sent_note(self):
 		_c, name = self._approved_draft()
 		send_draft(name, now=NOON)
@@ -208,7 +205,6 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 		run_scan()
 		return drafts_for(c)[0].name
 
-	@unittest.expectedFailure
 	def test_todo08_sent_draft_cannot_be_changed(self):
 		name = self._draft()
 		mark_sent(name)
@@ -218,7 +214,6 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			doc.save()
 
-	@unittest.expectedFailure
 	def test_todo08_sent_draft_cannot_be_deleted(self):
 		name = self._draft()
 		mark_sent(name)
@@ -226,7 +221,6 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			frappe.delete_doc("Collection Draft", name)
 
-	@unittest.expectedFailure
 	def test_todo09_edit_and_approve_in_one_save_is_blocked(self):
 		set_settings(block_self_approval_of_edits=1)
 		name = self._draft()
@@ -307,6 +301,5 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 
 		self.assertIn("currency", inspect.signature(approval.decide).parameters)
 
-	@unittest.expectedFailure
 	def test_d6_setting_for_executive_approval(self):
 		self.assertTrue(frappe.get_meta("Collection Settings").has_field("executives_can_approve"))

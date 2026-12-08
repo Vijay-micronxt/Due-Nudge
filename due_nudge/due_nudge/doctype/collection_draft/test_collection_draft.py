@@ -5,7 +5,7 @@ import frappe
 from frappe.model.workflow import apply_workflow
 
 from due_nudge import aging
-from due_nudge.constants import APPROVED, CANCELLED, DRAFT, PENDING_APPROVAL
+from due_nudge.constants import APPROVED, CANCELLED, DRAFT, PENDING_APPROVAL, SENT
 from due_nudge.drafts import reject_draft
 from due_nudge.tests.utils import (
 	EXTERNAL_DOCTYPES,
@@ -127,3 +127,45 @@ class TestCollectionDraft(DueNudgeTestCase):
 		frappe.set_user(user)
 		doc = apply_workflow(frappe.get_doc("Collection Draft", self.draft.name), "Approve")
 		self.assertEqual(doc.approved_by, user)
+
+	def test_recipient_edit_counts_as_own_edit(self):
+		editor = make_exec_user("dn.editor3@example.com")
+		frappe.set_user(editor)
+		doc = frappe.get_doc("Collection Draft", self.draft.name)
+		doc.cc = "someone@example.com"
+		doc.save(ignore_version=False)
+		self.assertTrue(doc.recipients_edited)
+		set_settings(block_self_approval_of_edits=1)
+		self.assertRaises(
+			frappe.PermissionError,
+			apply_workflow,
+			frappe.get_doc("Collection Draft", self.draft.name),
+			"Approve",
+		)
+
+	def test_executives_cannot_approve_when_setting_off(self):
+		set_settings(executives_can_approve=0)
+		frappe.set_user(make_exec_user("dn.exec.off@example.com"))
+		self.assertRaises(
+			frappe.PermissionError,
+			apply_workflow,
+			frappe.get_doc("Collection Draft", self.draft.name),
+			"Approve",
+		)
+		frappe.set_user(make_exec_user("dn.mgr.off@example.com", "Collections Manager"))
+		doc = apply_workflow(frappe.get_doc("Collection Draft", self.draft.name), "Approve")
+		self.assertEqual(doc.status, APPROVED)
+
+	def test_sent_draft_is_immutable_even_for_administrator(self):
+		from due_nudge.drafts import set_system_status
+
+		set_system_status(self.draft.name, SENT, "test", is_dry_run=1)
+		doc = frappe.get_doc("Collection Draft", self.draft.name)
+		doc.subject = "Changed after sending"
+		self.assertRaises(frappe.ValidationError, doc.save)
+		self.assertRaises(frappe.PermissionError, frappe.delete_doc, "Collection Draft", self.draft.name)
+		self.assertTrue(frappe.db.exists("Collection Draft", self.draft.name))
+
+	def test_manager_has_no_delete_permission(self):
+		user = make_exec_user("dn.mgr.del@example.com", "Collections Manager")
+		self.assertFalse(frappe.has_permission("Collection Draft", "delete", user=user))

@@ -1,4 +1,4 @@
-"""Idempotent setup: roles, the Collection Draft workflow and a starter email template.
+"""Idempotent setup: roles, the Collection Draft workflow, settings defaults and a starter email template.
 
 Runs after install and after every migrate. Existing records are left alone so
 site-level customisations are not overwritten.
@@ -73,7 +73,29 @@ def after_migrate() -> None:
 def setup() -> None:
 	ensure_roles()
 	ensure_workflow()
+	ensure_settings_defaults()
 	ensure_default_email_template()
+
+
+# Collection Settings values set when the site has none stored yet. A Single's
+# field default is not applied to a settings record that already exists, so a
+# setting added in an update would otherwise read as off. Stored values,
+# including ones a user turned off, are never changed.
+SETTINGS_DEFAULTS = {
+	"executives_can_approve": 1,  # D-6
+}
+
+
+def ensure_settings_defaults() -> None:
+	stored = set(
+		frappe.db.sql_list(
+			"select field from `tabSingles` where doctype = 'Collection Settings' and field in %s",
+			(tuple(SETTINGS_DEFAULTS),),
+		)
+	)
+	for field, value in SETTINGS_DEFAULTS.items():
+		if field not in stored:
+			frappe.db.set_single_value("Collection Settings", field, value)
 
 
 def ensure_roles() -> None:

@@ -21,7 +21,7 @@ scheduler_events = {
 	],
 	"hourly": [
 		"due_nudge.sending.process_send_queue",
-		"due_nudge.sending.recover_stuck_sending",
+		"due_nudge.sending.reconcile_email_status",
 		"due_nudge.drafts.expire_stale_drafts",
 	],
 }

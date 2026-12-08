@@ -24,3 +24,17 @@ class TestInstall(DueNudgeTestCase):
 		pairs = {(t.state, t.action) for t in wf.transitions}
 		self.assertIn((PENDING_APPROVAL, "Reject"), pairs)
 		self.assertNotIn((PENDING_APPROVAL, "Cancel"), pairs)
+
+	def test_settings_defaults_fill_only_missing_values(self):
+		from due_nudge.setup.install import ensure_settings_defaults
+
+		frappe.db.delete("Singles", {"doctype": "Collection Settings", "field": "executives_can_approve"})
+		ensure_settings_defaults()
+		self.assertEqual(
+			frappe.db.get_single_value("Collection Settings", "executives_can_approve", cache=False), 1
+		)
+		frappe.db.set_single_value("Collection Settings", "executives_can_approve", 0)
+		ensure_settings_defaults()
+		self.assertEqual(
+			frappe.db.get_single_value("Collection Settings", "executives_can_approve", cache=False), 0
+		)

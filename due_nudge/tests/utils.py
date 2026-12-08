@@ -59,6 +59,7 @@ class DueNudgeTestCase(FrappeTestCase):
 			high_value_threshold=0,
 			minimum_outstanding=0,
 			draft_expiry_days=7,
+			executives_can_approve=1,
 		)
 
 	def tearDown(self):

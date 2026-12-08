@@ -2,7 +2,7 @@ import frappe
 from frappe.utils import add_days, getdate
 
 from due_nudge import aging, sending
-from due_nudge.constants import APPROVED, CANCELLED, FAILED, PENDING_APPROVAL, SENT
+from due_nudge.constants import APPROVED, CANCELLED, FAILED, PENDING_APPROVAL, SENDING, SENT
 from due_nudge.tests.utils import (
 	NOON,
 	DueNudgeTestCase,
@@ -56,14 +56,16 @@ class TestSending(DueNudgeTestCase):
 		name, _si = self.approved_draft()
 		result = sending.send_draft(name, now=NOON)
 		self.assertEqual(
-			result.outcome, sending.OUTCOME_SENT, frappe.db.get_value("Collection Draft", name, "error")
+			result.outcome, sending.OUTCOME_QUEUED, frappe.db.get_value("Collection Draft", name, "error")
 		)
 		draft = frappe.get_doc("Collection Draft", name)
-		self.assertEqual(draft.status, SENT)
+		# Queued is not sent: the draft waits in Sending for the mail server (To-Do 6).
+		self.assertEqual(draft.status, SENDING)
 		self.assertFalse(draft.is_dry_run)
 		queue = email_queue_for(name)
 		self.assertEqual(len(queue), 1)
 		self.assertEqual(draft.provider_message_id, queue[0].name)
+		self.assertEqual(draft.sent_to, draft.recipients)
 
 	def test_unapproved_draft_is_not_sent(self):
 		customer = make_customer()
@@ -154,19 +156,94 @@ class TestSending(DueNudgeTestCase):
 		ensure_outgoing_email_account()
 		set_settings(dry_run=0)
 		name, _si = self.approved_draft()
-		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_SENT)
+		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_QUEUED)
 		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_SKIPPED)
 		self.assertEqual(sending.process_send_queue(), {})
 		self.assertEqual(len(email_queue_for(name)), 1)
 
-	def test_recover_stuck_sending(self):
+	def test_reconcile_fails_sending_draft_with_nothing_queued(self):
 		name, _si = self.approved_draft()
 		frappe.db.set_value("Collection Draft", name, {"status": "Sending"}, update_modified=False)
 		frappe.db.set_value(
 			"Collection Draft", name, "modified", add_days(getdate(), -1), update_modified=False
 		)
-		self.assertEqual(sending.recover_stuck_sending(), 1)
+		self.assertEqual(sending.reconcile_email_status()[FAILED], 1)
 		self.assertEqual(frappe.db.get_value("Collection Draft", name, "status"), FAILED)
+
+	def _queued_draft(self):
+		ensure_outgoing_email_account()
+		set_settings(dry_run=0)
+		name, _si = self.approved_draft()
+		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_QUEUED)
+		return name, email_queue_for(name)[0].name
+
+	def test_reconcile_marks_sent_when_mail_server_accepts(self):
+		name, queue = self._queued_draft()
+		self.assertEqual(sending.reconcile_email_status(), {SENT: 0, FAILED: 0})
+		self.assertEqual(frappe.db.get_value("Collection Draft", name, "status"), SENDING)
+		frappe.db.set_value("Email Queue", queue, "status", "Sent")
+		sending.reconcile_email_status()
+		self.assertEqual(frappe.db.get_value("Collection Draft", name, "status"), SENT)
+		self.assertEqual(
+			frappe.get_all("Collection Reminder", filters={"draft": name}, pluck="status"), ["Sent"]
+		)
+
+	def test_reconcile_fails_draft_when_mail_fails(self):
+		# TC-061: simulated mail failure.
+		name, queue = self._queued_draft()
+		frappe.db.set_value("Email Queue", queue, {"status": "Error", "error": "550 mailbox unavailable"})
+		sending.reconcile_email_status()
+		draft = frappe.get_doc("Collection Draft", name)
+		self.assertEqual(draft.status, FAILED)
+		self.assertIn("550 mailbox unavailable", draft.error)
+		self.assertEqual(
+			frappe.get_all("Collection Reminder", filters={"draft": name}, pluck="status"), ["Failed"]
+		)
+
+	def test_unsubscribed_recipient_fails_without_queueing(self):
+		ensure_outgoing_email_account()
+		set_settings(dry_run=0)
+		name, _si = self.approved_draft()
+		email = frappe.db.get_value("Collection Draft", name, "recipients")
+		frappe.get_doc({"doctype": "Email Unsubscribe", "email": email, "global_unsubscribe": 1}).insert(
+			ignore_permissions=True
+		)
+		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_FAILED)
+		draft = frappe.get_doc("Collection Draft", name)
+		self.assertEqual(draft.status, FAILED)
+		self.assertIn("unsubscribed", draft.status_reason)
+		self.assertEqual(email_queue_for(name), [])
+
+	def test_queued_email_counts_toward_daily_cap(self):
+		set_settings(daily_cap_per_customer=1)
+		customer = make_customer()
+		self._send_one_queued(customer)
+		make_invoice(customer, 500, days_overdue=40)
+		make_rule("+30", 30)
+		aging.run_scan(triggered_by="Manual")
+		second = drafts_for(customer, status=PENDING_APPROVAL)[0].name
+		approve(second)
+		self.assertEqual(sending.send_draft(second, now=NOON).outcome, sending.OUTCOME_DEFERRED)
+
+	def _send_one_queued(self, customer):
+		ensure_outgoing_email_account()
+		set_settings(dry_run=0)
+		name, _si = self.approved_draft(customer=customer)
+		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_QUEUED)
+
+	def test_hand_edited_recipients_are_kept_at_send_time(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=10)
+		aging.run_scan(triggered_by="Manual")
+		name = drafts_for(customer)[0].name
+		doc = frappe.get_doc("Collection Draft", name)
+		doc.recipients = "accounts@example.com"
+		doc.save()
+		self.assertTrue(doc.recipients_edited)
+		approve(name)
+		sending.send_draft(name, now=NOON)
+		self.assertEqual(sending.payload_of(name)["recipients"], ["accounts@example.com"])
+		self.assertEqual(frappe.db.get_value("Collection Draft", name, "sent_to"), "accounts@example.com")
 
 	def test_email_removed_after_approval_fails(self):
 		name, _si = self.approved_draft()

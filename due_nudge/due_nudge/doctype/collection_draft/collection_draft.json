@@ -31,6 +31,7 @@
   "sb_message",
   "recipients",
   "cc",
+  "recipients_edited",
   "email_template",
   "subject",
   "body",
@@ -54,6 +55,7 @@
   "sb_sending",
   "is_dry_run",
   "sent_on",
+  "sent_to",
   "last_attempt_on",
   "provider_message_id",
   "cb5",
@@ -215,6 +217,15 @@
    "label": "CC"
   },
   {
+   "default": "0",
+   "description": "Set when a person changes To or CC. Otherwise recipients are re-read from the customer's contacts at send time.",
+   "fieldname": "recipients_edited",
+   "fieldtype": "Check",
+   "label": "Recipients Edited by Hand",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "email_template",
    "fieldtype": "Link",
    "label": "Email Template",
@@ -332,6 +343,14 @@
    "read_only": 1
   },
   {
+   "description": "Addresses the message was actually sent to (or, in dry run, would have been).",
+   "fieldname": "sent_to",
+   "fieldtype": "Small Text",
+   "label": "Sent To",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "last_attempt_on",
    "fieldtype": "Datetime",
    "label": "Last Attempt On",
@@ -428,7 +447,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 09:15:38.183184",
+ "modified": "2026-12-08 09:31:38.876945",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Draft",
@@ -448,7 +467,6 @@
   },
   {
    "create": 1,
-   "delete": 1,
    "email": 1,
    "export": 1,
    "print": 1,

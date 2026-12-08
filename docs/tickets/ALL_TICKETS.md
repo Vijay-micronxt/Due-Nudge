@@ -1033,7 +1033,7 @@ Reporting, languages and polish: Collections Worklist, approval queue upgrades, 
 | P6-TC-01 | P1 | Worklist totals vs Accounts Receivable report | same customer totals and aging buckets |
 | P6-TC-02 | P1 | Worklist filters | correct subsets |
 | P6-TC-03 | P1 | Bulk approve 20 drafts | all approved; audit trail present |
-| P6-TC-04 | P1 | Executive without approve rights | blocked |
+| P6-TC-04 | P1 | Executive tries to approve with "Collections Executives Can Approve" turned off in Collection Settings | blocked |
 | P6-TC-05 | P1 | Promise tracker counts | match records; kept-rate correct |
 | P6-TC-06 | P1 | Effectiveness report with a known payment after a reminder | attributed correctly |
 | P6-TC-07 | P2 | AI vs template-only comparison | numbers match the underlying drafts |
@@ -1060,7 +1060,7 @@ Extra acceptance criteria
 - AC-6.13 Worklist and dashboard totals match ERPNext's Accounts Receivable report, including advances and credit notes (same calculation as the Phase 1 rework).
 - AC-6.14 A rule can hold one template per language (a language-to-template table); a customer's language selects the template.
 - AC-6.15 DPDP deletion deletes contact details and message text and keeps invoices, payments and minimal audit records (amounts, dates, status, no message text). Reviewed by a lawyer before release.
-- AC-6.16 P6-TC-04 uses a user for whom Executive approval is turned off by the Phase 1 setting, so Phases 1 and 6 agree.
+- AC-6.16 P6-TC-04 turns off the Phase 1 setting "Collections Executives Can Approve" (on by default, D-6), so Phases 1 and 6 agree.
 
 Extra test cases
 

@@ -10,8 +10,13 @@ Order of checks for each draft (any failure stops the send):
 	     all paid                                                       -> Cancelled
 	     any balance changed: paid lines dropped, stage re-picked; re-rendered and sent,
 	     or back to Pending Approval if the message was edited by hand
-	7. Kill switch re-read right before handing off
-	8. dry_run: log payload only and mark Sent (is_dry_run = 1); otherwise queue the email
+	7. Recipients re-read from the customer's contacts, unless a person edited them
+	8. Kill switch re-read right before handing off
+	9. dry_run: log payload only and mark Sent (is_dry_run = 1); otherwise queue the email
+	   and stay in Sending until the Email Queue says the mail server sent it
+
+The hourly ``reconcile_email_status`` job moves Sending drafts to Sent or Failed from
+their Email Queue row (To-Do 6).
 """
 
 from __future__ import annotations
@@ -40,6 +45,7 @@ DRY_RUN_MESSAGE_ID = "DRY-RUN"
 
 # Send outcomes
 OUTCOME_SENT = "Sent"
+OUTCOME_QUEUED = "Queued"
 OUTCOME_DRY_RUN = "Dry Run"
 OUTCOME_DEFERRED = "Deferred"
 OUTCOME_CANCELLED = "Cancelled"
@@ -210,6 +216,10 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 
 
 def _defer(draft_name: str, reason: str) -> SendResult:
+	"""Note why an Approved draft waits. Any other draft is left alone (To-Do 39)."""
+	status = frappe.db.sql("select status from `tabCollection Draft` where name = %s for update", draft_name)
+	if not status or status[0][0] != APPROVED:
+		return SendResult(OUTCOME_SKIPPED, f"Status is {status[0][0] if status else 'missing'}")
 	frappe.db.set_value(
 		"Collection Draft",
 		draft_name,
@@ -217,6 +227,42 @@ def _defer(draft_name: str, reason: str) -> SendResult:
 		update_modified=False,
 	)
 	return SendResult(OUTCOME_DEFERRED, reason)
+
+
+def refresh_recipients(draft) -> None:
+	"""Re-read To and CC from the customer's contacts now, unless a person edited them (To-Do 7)."""
+	if draft.recipients_edited:
+		return
+	to, cc, _name = drafts.resolve_recipients(draft.customer, guards.get_profile(draft.customer))
+	new_to, new_cc = ", ".join(to), ", ".join(cc)
+	if (new_to, new_cc) == ((draft.recipients or ""), (draft.cc or "")):
+		return
+	draft.add_comment(
+		"Info",
+		f"Recipients updated from the customer's current contacts: To {draft.recipients or '-'} → {new_to or '-'}"
+		+ (f", CC {draft.cc or '-'} → {new_cc or '-'}" if new_cc != (draft.cc or "") else ""),
+	)
+	draft.recipients, draft.cc = new_to, new_cc
+	frappe.db.set_value(
+		"Collection Draft", draft.name, {"recipients": new_to, "cc": new_cc}, update_modified=False
+	)
+
+
+def unsubscribed_emails(emails: list[str], draft_name: str) -> set[str]:
+	"""Addresses Frappe will not mail: globally unsubscribed, or unsubscribed from this draft."""
+	if not emails:
+		return set()
+	rows = frappe.get_all(
+		"Email Unsubscribe",
+		filters={"email": ["in", emails]},
+		fields=["email", "global_unsubscribe", "reference_doctype", "reference_name"],
+	)
+	return {
+		r.email
+		for r in rows
+		if r.global_unsubscribe
+		or (r.reference_doctype == "Collection Draft" and r.reference_name == draft_name)
+	}
 
 
 def build_email_payload(draft, settings) -> dict:
@@ -260,6 +306,7 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 		drafts.set_system_status(draft.name, FAILED, reason, error=reason)
 		return SendResult(OUTCOME_FAILED, reason)
 
+	refresh_recipients(draft)
 	if not split_emails(draft.recipients or ""):
 		drafts.set_system_status(draft.name, FAILED, "No recipient email address", error="No recipient")
 		return SendResult(OUTCOME_FAILED, "No recipient email address")
@@ -294,6 +341,7 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 			"Dry run: logged only, not sent",
 			is_dry_run=1,
 			sent_on=now,
+			sent_to=", ".join(payload["recipients"] + payload["cc"]),
 			provider_message_id=DRY_RUN_MESSAGE_ID,
 			sent_payload=drafts.payload_json(payload),
 			provider_response=drafts.payload_json({"dry_run": True, "sent": False}),
@@ -301,10 +349,20 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 		)
 		return SendResult(OUTCOME_DRY_RUN)
 
+	unsubscribed = unsubscribed_emails(payload["recipients"] + payload["cc"], draft.name)
+	to = [e for e in payload["recipients"] if e not in unsubscribed]
+	cc = [e for e in payload["cc"] if e not in unsubscribed]
+	if not to:
+		reason = "The recipient has unsubscribed from email: " + ", ".join(payload["recipients"])
+		drafts.set_system_status(
+			draft.name, FAILED, reason, error=reason, sent_payload=drafts.payload_json(payload)
+		)
+		return SendResult(OUTCOME_FAILED, reason)
+
 	try:
 		queue = frappe.sendmail(
-			recipients=payload["recipients"],
-			cc=payload["cc"],
+			recipients=to,
+			cc=cc,
 			sender=_sender_address(settings.email_account),
 			subject=payload["subject"],
 			message=payload["message"],
@@ -325,20 +383,32 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 		return SendResult(OUTCOME_FAILED, "Email could not be queued")
 
 	queue_name = getattr(queue, "name", None)
+	if not queue_name:
+		reason = "The email was not queued (no deliverable recipient)"
+		drafts.set_system_status(
+			draft.name, FAILED, reason, error=reason, sent_payload=drafts.payload_json(payload)
+		)
+		return SendResult(OUTCOME_FAILED, reason)
+	# Not Sent yet: the mail server has not accepted it. reconcile_email_status finishes this.
 	drafts.set_system_status(
 		draft.name,
-		SENT,
-		"Handed to the Frappe email queue",
+		SENDING,
+		"In the email queue; waiting for the mail server",
 		is_dry_run=0,
 		sent_on=now,
+		sent_to=", ".join(to + cc),
 		provider_message_id=queue_name,
 		sent_payload=drafts.payload_json(payload),
 		provider_response=drafts.payload_json(
-			{"email_queue": queue_name, "status": getattr(queue, "status", None)}
+			{
+				"email_queue": queue_name,
+				"status": getattr(queue, "status", None),
+				"unsubscribed": sorted(unsubscribed),
+			}
 		),
 		error=None,
 	)
-	return SendResult(OUTCOME_SENT)
+	return SendResult(OUTCOME_QUEUED)
 
 
 def _sender_address(email_account: str | None) -> str | None:
@@ -387,31 +457,54 @@ def enqueue_send(draft_name: str) -> None:
 # ------------------------------------------------------------------ kill switch
 
 
-def recover_stuck_sending(minutes: int = 30) -> int:
-	"""Safety net for drafts left in Sending (e.g. a worker killed mid-send).
+QUEUE_DONE = ("Sent",)
+QUEUE_FAILED = ("Error", "Expired")
 
-	If Frappe's Email Queue already has the email, the draft is marked Sent with
-	that reference; otherwise it is marked Failed so a manager can review and Retry.
-	A draft is never re-sent automatically from here.
+
+def reconcile_email_status(stuck_minutes: int = 30) -> dict[str, int]:
+	"""Finish Sending drafts from their Email Queue row (hourly).
+
+	Queue row Sent -> draft Sent. Error or Expired -> draft Failed with the queue's
+	error. Still queued -> left in Sending. A draft with no queue row after
+	``stuck_minutes`` (a worker killed mid-send) -> Failed. Nothing is re-sent from here.
 	"""
 	from frappe.utils import add_to_date
 
-	cutoff = add_to_date(now_datetime(), minutes=-minutes)
-	names = frappe.get_all(
-		"Collection Draft", filters={"status": SENDING, "modified": ["<", cutoff]}, pluck="name"
-	)
-	for name in names:
-		queue = frappe.db.get_value(
-			"Email Queue", {"reference_doctype": "Collection Draft", "reference_name": name}, "name"
-		)
-		if queue:
-			drafts.set_system_status(
-				name, SENT, "Recovered: email found in the queue", provider_message_id=queue
+	cutoff = add_to_date(now_datetime(), minutes=-stuck_minutes)
+	counts = {SENT: 0, FAILED: 0}
+	for d in frappe.get_all(
+		"Collection Draft", filters={"status": SENDING}, fields=["name", "provider_message_id", "modified"]
+	):
+		queue = None
+		if d.provider_message_id:
+			queue = frappe.db.get_value(
+				"Email Queue", d.provider_message_id, ["name", "status", "error", "modified"], as_dict=True
 			)
-		else:
+		if queue and queue.status in QUEUE_DONE:
+			drafts.set_system_status(
+				d.name,
+				SENT,
+				"The mail server accepted the email",
+				provider_response=drafts.payload_json({"email_queue": queue.name, "status": queue.status}),
+			)
+			counts[SENT] += 1
+		elif queue and queue.status in QUEUE_FAILED:
+			reason = f"The email could not be delivered (email queue {queue.status})"
+			drafts.set_system_status(
+				d.name,
+				FAILED,
+				reason,
+				error=queue.error or reason,
+				provider_response=drafts.payload_json(
+					{"email_queue": queue.name, "status": queue.status, "error": queue.error}
+				),
+			)
+			counts[FAILED] += 1
+		elif not queue and d.modified < cutoff:
 			reason = "Interrupted while sending; nothing was queued. Review and Retry."
-			drafts.set_system_status(name, FAILED, reason, error=reason)
-	return len(names)
+			drafts.set_system_status(d.name, FAILED, reason, error=reason)
+			counts[FAILED] += 1
+	return counts
 
 
 def halt_queued_emails(reason: str = "Stopped by Due Nudge kill switch") -> int:
@@ -430,7 +523,8 @@ def halt_queued_emails(reason: str = "Stopped by Due Nudge kill switch") -> int:
 	)
 	for row in rows:
 		frappe.db.set_value("Email Queue", row.name, {"status": "Error", "error": reason})
-		if frappe.db.get_value("Collection Draft", row.reference_name, "status") == SENT:
+		# SENT: drafts queued before To-Do 6, which were marked Sent on queueing.
+		if frappe.db.get_value("Collection Draft", row.reference_name, "status") in (SENDING, SENT):
 			drafts.set_system_status(row.reference_name, FAILED, reason, error=reason)
 	return len(rows)
 
