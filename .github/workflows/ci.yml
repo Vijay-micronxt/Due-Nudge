@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.17.6
+      - run: ruff check .
+      - run: ruff format --check .
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=20
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client wkhtmltopdf
+
+      - name: Install bench
+        run: pip install frappe-bench
+
+      - name: Create bench (Frappe and ERPNext v15)
+        working-directory: /home/runner
+        run: |
+          bench init --skip-redis-config-generation --skip-assets --frappe-branch version-15 --python "$(which python)" frappe-bench
+          cd frappe-bench
+          bench get-app --skip-assets --branch version-15 erpnext
+          bench get-app --skip-assets due_nudge "$GITHUB_WORKSPACE/app"
+          bench set-config -g redis_cache redis://127.0.0.1:13000
+          bench set-config -g redis_queue redis://127.0.0.1:11000
+          bench set-config -g redis_socketio redis://127.0.0.1:13000
+
+      - name: Create test site
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench new-site test_site --db-root-password root --admin-password admin --mariadb-user-host-login-scope='%' --db-host 127.0.0.1
+          bench --site test_site install-app erpnext due_nudge
+          bench --site test_site set-config allow_tests true
+          # ERPNext's test setup (company, fiscal year, chart of accounts) plus last year's fiscal year.
+          bench --site test_site execute due_nudge.tests.setup.before_tests
+
+      - name: Run tests
+        working-directory: /home/runner/frappe-bench
+        run: |
+          set -o pipefail
+          bench --site test_site run-tests --app due_nudge 2>&1 | tee test.log
+          # Fail on test failures even if the runner's exit code does not.
+          if grep -qE "^(FAILED|ERROR:|FAIL:)" test.log; then exit 1; fi
+          grep -qE "^OK" test.log
