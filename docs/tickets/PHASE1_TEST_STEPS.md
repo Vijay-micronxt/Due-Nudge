@@ -30,7 +30,7 @@ in the ticket are disabled. Set the site timezone to Asia/Kolkata in System Sett
 | C4 | Delta Corp | skipped: no usable email |
 | C5 | Epsilon Mart | draft "Retail Overdue 10", 30,000 |
 | C6 | Zeta Agency | skipped: customer is disabled |
-| C7 | Eta Supplies | draft "Pre-due", 12,000 (see the TC-018 note) |
+| C7 | Eta Supplies | no draft: due in 5 days, before the -3 Pre-due offset |
 | C8 | Theta Co | draft "Final", 30 rows |
 
 Menu paths: **Collection Settings** `/app/collection-settings`, **Collection Draft** `/app/collection-draft`,
@@ -56,10 +56,9 @@ Menu paths: **Collection Settings** `/app/collection-settings`, **Collection Dra
 - **TC-011** Open C1's draft. The row for INV of Alpha Traders shows 10 days overdue, 50,000.
 - **TC-012 to TC-014** Stages as in the table above.
 - **TC-015 to TC-017** The Collection Run log has one line per skipped customer with the reason.
-- **TC-018** See the note at the end: with the ticket's own matching rule (section 5), C7 at D+2 has reached the
-  -3 Pre-due offset and gets a draft.
-- **TC-019** Change C7's invoice due date to today + 3 is not possible on a submitted invoice; instead create a new
-  invoice for Eta Supplies due in 3 days, cancel the old draft, run the scan. Expect a "Pre-due" draft.
+- **TC-018** C7 (due in 5 days) has no draft; the run log has no line for it, as no rule is reached yet.
+- **TC-019** A submitted invoice's due date cannot be edited, so create a new invoice for Eta Supplies due in
+  3 days and run the scan. Expect a "Pre-due" draft listing it (C7's D+5 invoice is not listed: it has not reached -3).
 - **TC-020** Run Scan Now again. Expect no new drafts; the run log says "Already drafted: <draft>" per customer.
 - **TC-021 / TC-022** Covered by unit tests (`test_aging.py`: stage not repeated, stage progression) because they need
   the date to move. To check by hand: `bench --site duenudge.test execute due_nudge.aging.run_scan --kwargs "{'as_of': '<date>'}"`.
@@ -90,7 +89,7 @@ Menu paths: **Collection Settings** `/app/collection-settings`, **Collection Dra
 - **TC-047** Set Default Mode to Autopilot and scan: drafts are still Pending Approval in Phase 1.
 - **TC-048** Set Draft Expiry Days to 0 and wait for the hourly expiry job (or run
   `bench --site duenudge.test execute due_nudge.drafts.expire_stale_drafts`). Pending drafts become Expired.
-- **TC-049** Approval Queue: Customer Group = Dealers shows C1, C2, C7 and C8. Add Min Amount 40,000: C1 and C8.
+- **TC-049** Approval Queue: Customer Group = Dealers shows C1, C2 and C8. Add Min Amount 40,000: C1 and C8.
   Add Max Amount 100,000: C1. Stage = Final with no other filter: C2 and C8.
 - Optional: Collection Settings → "Block approving your own edits". The Executive who edited C2 cannot approve it.
 
@@ -143,10 +142,3 @@ bench --site duenudge.test execute due_nudge.tests.ticket_data.create_bulk
 
 adds 5,000 invoices over 500 customers. Then Run Scan Now, and read the duration on the Collection Run.
 The recorded result is in `PHASE1_CHECK.md`.
-
-## Note on TC-018
-
-TC-018 expects no draft for C7 (due in 2 days). The ticket's matching rule in section 5 ("the latest
-days_offset not later than the invoice's offset") matches R1 "Pre-due" (-3) for an invoice 2 days before
-its due date, and that is what the app does, so a missed daily run never skips a stage. For TC-018 to
-hold, C7's invoice should be due in 4 or more days. This needs the ticket owner's confirmation.

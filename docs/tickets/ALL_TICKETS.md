@@ -231,7 +231,7 @@ Company with Indian GST defaults, today = D.
 | C4 Delta Corp | Dealers | no email on any contact | INV-5: D-8, 8,000 |
 | C5 Epsilon Mart | Retail | partial payment later | INV-6: D-20, 30,000 |
 | C6 Zeta Agency | Dealers | disabled | INV-7: D-12, 5,000 |
-| C7 Eta Supplies | Dealers | not yet due | INV-8: D+2, 12,000 |
+| C7 Eta Supplies | Dealers | not yet due | INV-8: D+5, 12,000 |
 | C8 Theta Co | Dealers | high volume case | 30 invoices spread across D-1 to D-90 |
 
 Rules (generic group, Email channel): R1 "Pre-due" -3, R2 "Due" 0, R3 "Overdue 7" +7, R4 "Overdue 15" +15, R5 "Final" +30. One group-specific rule for Retail: "Retail Overdue 10" +10 (priority higher than R3 for Retail).
@@ -265,7 +265,7 @@ Priority: P1 must pass for sign-off; P2 should pass; P3 nice to have.
 | TC-015 | P1 | Do-not-contact skipped | C3 | no draft; skip reason logged |
 | TC-016 | P1 | No email skipped | C4 | no draft; skip reason "no email" |
 | TC-017 | P1 | Disabled customer skipped | C6 | no draft; reason logged |
-| TC-018 | P1 | Not-yet-due invoice | C7 (D+2) | no draft (before the -3 offset) |
+| TC-018 | P1 | Not-yet-due invoice | C7 (D+5) | no draft (before the -3 offset) |
 | TC-019 | P1 | Pre-due stage | set INV-8 due in 3 days | R1 "Pre-due" draft is created |
 | TC-020 | P1 | Idempotent scan | run scan twice in a row | no duplicate drafts; second run reports "already drafted" |
 | TC-021 | P1 | Same stage not repeated | send a draft for C1 (dry-run), run scan next day | no new draft until INV-1 reaches +15 |

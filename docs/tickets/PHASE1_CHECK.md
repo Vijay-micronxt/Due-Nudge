@@ -129,16 +129,14 @@ Full suite: **115 tests, all pass**. Decisions are recorded in `docs/SPEC.md` se
 | C4 Delta Corp | skipped: no usable email |
 | C5 Epsilon Mart | "Retail Overdue 10", 30,000 |
 | C6 Zeta Agency | skipped: disabled |
-| C7 Eta Supplies | "Pre-due", 12,000 |
+| C7 Eta Supplies | no draft (due in 5 days, before the -3 offset) |
 | C8 Theta Co | "Final", 30 rows, 138,750 |
 
 ### Still open
 
-- **TC-018 conflicts with the ticket's own matching rule.** C7 is due in 2 days; section 5 says the rule
-  with the latest offset not later than the invoice's offset matches, which is R1 "Pre-due" (-3). The app
-  follows section 5, so C7 gets a draft and TC-010's "C7 skipped" does not hold. Recommendation: change
-  C7's invoice to D+5 in section 7 (then TC-010 and TC-018 hold and TC-019 still tests the -3 boundary).
-  Needs the ticket owner's call.
+- TC-018 resolved: the owner moved C7's invoice to D+5 in section 7, so TC-010 and TC-018 hold with the
+  section 5 matching rule.
+
 - Indian GST defaults: the dev bench has no India Compliance app, so the demo company is India / INR
   without GST setup. Collections do not depend on it.
 - Site timezone: set Asia/Kolkata on the pilot site (the test site uses ERPNext's test default).

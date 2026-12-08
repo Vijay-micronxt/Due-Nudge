@@ -35,7 +35,7 @@ CUSTOMERS = [
 	{"key": "C4", "name": "Delta Corp", "group": DEALERS, "invoices": [(8, 8000)], "email": None},
 	{"key": "C5", "name": "Epsilon Mart", "group": RETAIL, "invoices": [(20, 30000)]},
 	{"key": "C6", "name": "Zeta Agency", "group": DEALERS, "invoices": [(12, 5000)], "disable": 1},
-	{"key": "C7", "name": "Eta Supplies", "group": DEALERS, "invoices": [(-2, 12000)]},
+	{"key": "C7", "name": "Eta Supplies", "group": DEALERS, "invoices": [(-5, 12000)]},
 	{
 		"key": "C8",
 		"name": "Theta Co",
