@@ -6,7 +6,7 @@ Read first (for every ticket): `CLAUDE.md`, `docs/SPEC.md`. Phase prompts for Cl
 
 How to use this document: create one master ticket and 9 sub-tickets (Phase 1, Phase 1 rework, Phases 2 to 6, and two pilot tickets). Each ticket below starts with a header block (Subject, Parent, Blocked by, Priority, Assignee) followed by the description to paste.
 
-Order: Phase 1 → Phase 1 rework → Phase 2 → Phase 3 → Phase 4. Pilot A (email only) starts after the rework and runs alongside Phases 2 to 4. Pilot B (full) starts after Phase 4 and Pilot A. Phase 5 follows Pilot B, then Phase 6.
+Order: Phase 1 rework (R) → Phase 1 (retest and sign-off) → Phase 2 → Phase 3 → Phase 4. Pilot A (email only) starts after Phase 1 is signed off and runs alongside Phases 2 to 4. Pilot B (full) starts after Phase 4 and Pilot A. Phase 5 follows Pilot B, then Phase 6.
 
 Updated 8 Dec 2026 after the external review (Due_Nudge_Review_and_ToDo.xlsx). Sections titled "Added after external review" contain the new requirements.
 
@@ -15,12 +15,12 @@ Ticket list
 | # | Subject | Parent | Blocked by | Priority |
 |---|---|---|---|---|
 | M | Due Nudge: AI collections app for ERPNext | none | none | High |
-| 1 | Due Nudge Phase 1: Foundation (testing / rework) | M | none | High |
-| R | Due Nudge Phase 1 rework: fixes from external review | M | 1 | High |
-| 2 | Due Nudge Phase 2: WhatsApp via Whats91 | M | R | Medium |
+| R | Due Nudge Phase 1 rework: fixes from external review | M | none | High |
+| 1 | Due Nudge Phase 1: Foundation (testing / rework) | M | R | High |
+| 2 | Due Nudge Phase 2: WhatsApp via Whats91 | M | 1 | Medium |
 | 3 | Due Nudge Phase 3: Payment links and auto-stop on payment | M | 2 | Medium |
 | 4 | Due Nudge Phase 4: AI wording, replies, Promise to Pay, Disputes | M | 3 | Medium |
-| PA | Due Nudge Pilot A: email-only in Manual mode (2 to 3 weeks) | M | R | High |
+| PA | Due Nudge Pilot A: email-only in Manual mode (2 to 3 weeks) | M | 1 | High |
 | PB | Due Nudge Pilot B: full pilot in Manual mode (2 to 3 weeks) | M | 4, PA | High |
 | 5 | Due Nudge Phase 5: Semi-auto and Autopilot with guardrails | M | PB | Medium |
 | 6 | Due Nudge Phase 6: Dashboards, languages, effectiveness reporting | M | 5 | Medium |
@@ -59,8 +59,8 @@ Out of scope for now: Tally, voice-call agents, auto write-offs and credit notes
 
 ## Phase checklist
 
-- [ ] Phase 1 Foundation (coded; in testing and rework)
 - [ ] Phase 1 rework from external review
+- [ ] Phase 1 Foundation (coded; retest and sign-off after the rework)
 - [ ] Pilot A: email-only, Manual mode
 - [ ] Phase 2 WhatsApp via Whats91
 - [ ] Phase 3 Payment links and auto-stop on payment
@@ -90,7 +90,7 @@ Out of scope for now: Tally, voice-call agents, auto write-offs and credit notes
 - If the undo window ends in quiet hours, the message goes in the morning.
 - DPDP deletion: delete contact details and message text; keep invoices, payments and minimal audit records. Needs a lawyer's check.
 - v15 only at launch.
-- Pilot A (email only) starts as soon as the Phase 1 rework is done.
+- Pilot A (email only) starts as soon as Phase 1 is signed off after the rework.
 
 ## Open decisions
 
@@ -105,8 +105,8 @@ All phases signed off; Pilot A and Pilot B completed in Manual mode with a short
 # TICKET 1 — PHASE 1: Foundation (testing / rework)
 
 Subject: Due Nudge Phase 1: Foundation (testing / rework)
-Parent: M | Blocked by: none | Priority: High | Assignee: (reviewer) / (tester)
-Note: Phase 1 is coded on `main`. An external review (8 Dec 2026) found problems with several invoices, overlapping jobs, credit notes and failed emails, so Phase 1 is NOT signed off. Status: testing / rework. Fixes are in Ticket R. This ticket stays open for retest, the remaining manual cases (real mailbox, browser buttons, timezone, multi-company) and the demo. The full ticket follows.
+Parent: M | Blocked by: Ticket R | Priority: High | Assignee: (reviewer) / (tester)
+Note: Phase 1 is coded on `main`. An external review (8 Dec 2026) found problems with several invoices, overlapping jobs, credit notes and failed emails, so Phase 1 is NOT signed off. Status: testing / rework. Fixes are in Ticket R, which blocks this ticket: finish R first. This ticket then stays open for retest, the remaining manual cases (real mailbox, browser buttons, timezone, multi-company) and the demo. The full ticket follows.
 
 
 Repo: https://github.com/Vijay-micronxt/Due-Nudge (work on `main` for now; nothing is live)
@@ -394,7 +394,7 @@ Priority: P1 must pass for sign-off; P2 should pass; P3 nice to have.
 # TICKET R — PHASE 1 REWORK: fixes from external review
 
 Subject: Due Nudge Phase 1 rework: fixes from external review
-Parent: M | Blocked by: Ticket 1 | Priority: High | Assignee: (dev, Claude Code) / (tester)
+Parent: M | Blocked by: none | Priority: High | Assignee: (dev, Claude Code) / (tester)
 Read: `docs/PHASE1_FIXES_PROMPT.md` (the build prompt), `docs/tickets/PHASE1_CHECK.md`, the review sheet Due_Nudge_Review_and_ToDo.xlsx (kept by the owner).
 
 ## Summary
@@ -483,7 +483,7 @@ Replace duplicate detection by "rule + the customer's oldest invoice" with a rem
 
 ## Definition of done
 
-All P1 pass on our bench; each review item marked fixed, not reproducible, or deferred with a reason; PHASE1_CHECK.md updated; the tester signs off the retest; decisions D-1 to D-6 recorded in SPEC.md.
+All P1 pass on our bench; each review item marked fixed, not reproducible, or deferred with a reason; PHASE1_CHECK.md updated; the tester signs off the R test cases (the full Phase 1 retest and sign-off then happen in Ticket 1); decisions D-1 to D-6 recorded in SPEC.md.
 
 Suggested sub-tasks: reproduce items with failing tests; reminder-record design and plan; amount calculation; email result and recipient; Sent-draft lock and server checks; concurrency; install defaults and permissions; template validation; queue and bulk reject; CI; retest.
 
@@ -492,7 +492,7 @@ Suggested sub-tasks: reproduce items with failing tests; reminder-record design 
 # TICKET 2 — PHASE 2: WhatsApp via Whats91
 
 Subject: Due Nudge Phase 2: WhatsApp via Whats91
-Parent: M | Blocked by: Ticket R | Priority: Medium | Assignee: (dev) / (tester)
+Parent: M | Blocked by: Ticket 1 | Priority: Medium | Assignee: (dev) / (tester)
 Read: `docs/SPEC.md` sections 4, 5, 7, 8; `docs/PHASE2_PROMPT.md`.
 Needs from owner first: Whats91 API docs, sandbox number, credentials, Meta-approved template names.
 
@@ -617,13 +617,13 @@ Out of scope: AI features, Promise to Pay, Disputes, Semi-auto/Autopilot.
 
 ## Assumptions to confirm
 
-- C1: One payment link per customer covering all overdue invoices, unless the setting is per invoice.
+- C1: One payment link per invoice first (an ERPNext v15 Payment Request links to one document). A per-customer link is later work.
 - C2: Link expiry default 7 days; configurable.
 - C3: If link creation fails, the message still goes out without a link and the failure is logged.
 
 ## Use cases
 
-- UC-3.1 Configure: Manager enables payment links, selects gateway account, expiry and link scope (per customer or per invoice).
+- UC-3.1 Configure: Manager enables payment links, selects gateway account, expiry (one link per invoice).
 - UC-3.2 Create link: when a draft is created or sent, a Payment Request is created or reused and its URL inserted into the template variable.
 - UC-3.3 Customer pays in full: Payment Entry is submitted; pending drafts for paid invoices are expired or trimmed; cadence stops.
 - UC-3.4 Customer pays partially: next reminder shows the remaining amount; stage is not reset unless the rule says so.
@@ -633,7 +633,7 @@ Out of scope: AI features, Promise to Pay, Disputes, Semi-auto/Autopilot.
 
 ## Acceptance criteria
 
-- AC-3.01 Settings allow link on/off, gateway account, expiry and scope.
+- AC-3.01 Settings allow link on/off, gateway account and expiry.
 - AC-3.02 The link is created through ERPNext Payment Request; no custom payment code that bypasses ERPNext.
 - AC-3.03 An existing open Payment Request for the same invoice(s) and amount is reused; no duplicates.
 - AC-3.04 Links are inserted by code into the `payment_link` variable; never written by AI or free text.
@@ -650,7 +650,7 @@ Out of scope: AI features, Promise to Pay, Disputes, Semi-auto/Autopilot.
 
 | ID | P | Scenario | Expected |
 |---|---|---|---|
-| P3-TC-01 | P1 | Link on, create draft for a customer with 2 invoices | one Payment Request (or per-invoice, per setting) created; URL in body |
+| P3-TC-01 | P1 | Link on, create draft for a customer with 2 invoices | one Payment Request per invoice created; URL(s) in body as agreed |
 | P3-TC-02 | P1 | Generate again for the same invoices | existing request reused |
 | P3-TC-03 | P1 | Gateway down | message sent without link; failure logged |
 | P3-TC-04 | P1 | Invoice paid in full before send | draft cancelled; no message |
@@ -803,7 +803,7 @@ Extra test cases
 # TICKET PA — PILOT A: email-only in Manual mode (2 to 3 weeks)
 
 Subject: Due Nudge Pilot A: email-only in Manual mode (2 to 3 weeks)
-Parent: M | Blocked by: Ticket R | Priority: High | Assignee: (product owner) / (collections user at pilot site)
+Parent: M | Blocked by: Ticket 1 | Priority: High | Assignee: (product owner) / (collections user at pilot site)
 
 ## Summary
 
@@ -811,7 +811,7 @@ Start learning early. As soon as the Phase 1 rework is done, run Due Nudge on on
 
 ## Entry criteria
 
-- Ticket R signed off and all P1 tests pass.
+- Ticket R done and Ticket 1 signed off after the retest; all P1 tests pass.
 - Pilot site chosen; Asia/Kolkata set in System Settings; quiet hours 20:00 to 09:00; holidays loaded.
 - Baseline figures recorded before week 0: average days to collect, total overdue, overdue by customer group.
 - A short user guide ready for the collections user (extend the Due Nudge Tutorial page).
@@ -858,7 +858,7 @@ Run Phases 1 to 4 on one real (or friendly) site in Manual mode for 2 to 3 weeks
 ## Entry criteria
 
 - Phases 1 to 4 signed off on the dev bench, and Pilot A completed with its exit criteria met.
-- Whats91 production number, Meta-approved templates, payment gateway account and the AI provider are ready; the pilot site already runs email from Pilot A.
+- The payment gateway account and the AI provider are ready; the pilot site already runs email from Pilot A.
 - Pilot site chosen; Collection Settings: dry-run off only after a one-week dry-run, kill switch tested, Manual mode, Whats91 production number and Meta-approved templates ready.
 - A named collections user will review and approve drafts daily.
 
