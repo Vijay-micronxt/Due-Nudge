@@ -1,0 +1,112 @@
+"""Safety checks shared by the scan and the sender.
+
+Each check is a small pure-ish function so it can be unit tested on its own.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import NamedTuple
+
+import frappe
+from frappe.utils import add_days, get_datetime, get_time, getdate
+
+from due_nudge.constants import CHANNEL_EMAIL, SENT
+
+
+class GuardResult(NamedTuple):
+	ok: bool
+	reason: str = ""
+
+
+def _to_time(value) -> dt.time | None:
+	if value in (None, ""):
+		return None
+	return get_time(value)
+
+
+def is_quiet_hours(now: dt.datetime, start, end) -> bool:
+	"""True if `now` falls inside the quiet window [start, end).
+
+	Handles windows that wrap past midnight (e.g. 20:00 -> 09:00).
+	An empty or zero-length window means no quiet hours.
+	"""
+	start_t, end_t = _to_time(start), _to_time(end)
+	if start_t is None or end_t is None or start_t == end_t:
+		return False
+	t = get_datetime(now).time()
+	if start_t < end_t:
+		return start_t <= t < end_t
+	return t >= start_t or t < end_t
+
+
+def is_holiday(holiday_list: str | None, date) -> bool:
+	if not holiday_list:
+		return False
+	return bool(frappe.db.exists("Holiday", {"parent": holiday_list, "holiday_date": getdate(date)}))
+
+
+def messages_sent_today(customer: str, now: dt.datetime) -> int:
+	"""Count of messages sent (or dry-run logged) to a customer on `now`'s date, all channels."""
+	day = getdate(now)
+	return frappe.db.count(
+		"Collection Draft",
+		[
+			["customer", "=", customer],
+			["status", "=", SENT],
+			["sent_on", ">=", f"{day} 00:00:00"],
+			["sent_on", "<", f"{add_days(day, 1)} 00:00:00"],
+		],
+	)
+
+
+def is_daily_cap_reached(customer: str, cap: int, now: dt.datetime) -> bool:
+	if not cap or cap <= 0:
+		return False
+	return messages_sent_today(customer, now) >= cap
+
+
+def get_profile(customer: str):
+	"""Customer Collection Profile as a dict, or None when the customer has none."""
+	if not frappe.db.exists("Customer Collection Profile", customer):
+		return None
+	return frappe.get_cached_doc("Customer Collection Profile", customer)
+
+
+def is_do_not_contact(profile, channel: str = CHANNEL_EMAIL) -> bool:
+	if not profile:
+		return False
+	if profile.get("do_not_contact"):
+		return True
+	if channel == CHANNEL_EMAIL and profile.get("do_not_contact_email"):
+		return True
+	if channel == "WhatsApp" and profile.get("do_not_contact_whatsapp"):
+		return True
+	return False
+
+
+def customer_contact_block(customer: str, channel: str = CHANNEL_EMAIL) -> GuardResult:
+	"""Customer-level blocks: disabled customer or do-not-contact flags."""
+	if frappe.db.get_value("Customer", customer, "disabled"):
+		return GuardResult(False, "Customer is disabled")
+	if is_do_not_contact(get_profile(customer), channel):
+		return GuardResult(False, f"Customer is marked do-not-contact ({channel})")
+	return GuardResult(True)
+
+
+def sending_allowed(settings, now: dt.datetime | None = None, channel: str = CHANNEL_EMAIL) -> GuardResult:
+	"""Global send gate: enabled, kill switch, channel, holiday, quiet hours."""
+	from due_nudge.settings import is_kill_switch_on
+
+	now = now or frappe.utils.now_datetime()
+	if is_kill_switch_on() or settings.kill_switch:
+		return GuardResult(False, "Kill switch is on")
+	if not settings.enabled:
+		return GuardResult(False, "Due Nudge is disabled in Collection Settings")
+	if channel == CHANNEL_EMAIL and not settings.email_enabled:
+		return GuardResult(False, "Email channel is disabled")
+	if is_holiday(settings.holiday_list, now):
+		return GuardResult(False, "Today is a holiday")
+	if is_quiet_hours(now, settings.quiet_hours_start, settings.quiet_hours_end):
+		return GuardResult(False, "Quiet hours")
+	return GuardResult(True)
