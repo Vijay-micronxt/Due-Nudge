@@ -11,18 +11,22 @@ frappe.ui.form.on("Collection Settings", {
 				"orange"
 			);
 		}
-		frm.add_custom_button(__("Run Scan Now"), () => {
-			if (frm.is_dirty()) {
-				frappe.msgprint(__("Save the settings first."));
-				return;
-			}
-			frappe.call("due_nudge.aging.run_scan_now").then(() => {
-				frappe.show_alert({
-					message: __("Scan queued. See Collection Run for the result."),
-					indicator: "green",
+		if (frappe.user.has_role(["Collections Manager", "System Manager"])) {
+			frm.add_custom_button(__("Run Scan Now"), () => {
+				if (frm.is_dirty()) {
+					frappe.msgprint(__("Save the settings first."));
+					return;
+				}
+				frappe.call("due_nudge.aging.run_scan_now").then(({ message: run }) => {
+					const link = frappe.utils.get_form_link("Collection Run", run, true);
+					frappe.msgprint({
+						title: __("Scan queued"),
+						message: __("The scan runs in the background. Follow it here: {0}", [link]),
+						indicator: "green",
+					});
 				});
 			});
-		});
+		}
 		frm.add_custom_button(__("Approval Queue"), () =>
 			frappe.set_route("query-report", "Collection Approval Queue")
 		);

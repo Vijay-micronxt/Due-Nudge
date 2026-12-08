@@ -100,23 +100,28 @@ def group_by_customer(lines: list[dict], as_of) -> list[CustomerAging]:
 # ------------------------------------------------------------------ scan
 
 
-def run_scan(as_of=None, triggered_by: str = "Scheduler") -> str:
-	"""Run the aging scan and return the Collection Run name."""
+def run_scan(as_of=None, triggered_by: str = "Scheduler", run_name: str | None = None) -> str:
+	"""Run the aging scan and return the Collection Run name.
+
+	`run_name` is a Collection Run created in status Queued by "Run scan now".
+	"""
 	as_of = getdate(as_of or nowdate())
 	settings = get_settings()
-
-	run = frappe.get_doc(
-		{
-			"doctype": "Collection Run",
-			"status": "Running",
-			"triggered_by": triggered_by,
-			"run_date": as_of,
-			"dry_run": settings.dry_run,
-			"started_on": now_datetime(),
-		}
-	)
-	run.flags.ignore_permissions = True
-	run.insert()
+	values = {
+		"status": "Running",
+		"triggered_by": triggered_by,
+		"run_date": as_of,
+		"dry_run": settings.dry_run,
+		"started_on": now_datetime(),
+	}
+	if run_name:
+		run = frappe.get_doc("Collection Run", run_name)
+		run.update(values)
+		run.save(ignore_permissions=True)
+	else:
+		run = frappe.get_doc({"doctype": "Collection Run", **values})
+		run.flags.ignore_permissions = True
+		run.insert()
 
 	log: list[dict] = []
 	counts = dict.fromkeys(
@@ -126,6 +131,8 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler") -> str:
 			"drafts_created",
 			"drafts_superseded",
 			"skipped_do_not_contact",
+			"skipped_disabled",
+			"skipped_no_email",
 			"skipped_no_rule",
 			"skipped_duplicate",
 			"skipped_below_minimum",
@@ -155,6 +162,11 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler") -> str:
 	if skip:
 		return finish("Skipped", skip)
 
+	if is_kill_switch_on() or settings.kill_switch:
+		# The scan still runs so the queue stays current; the sender sends nothing.
+		run.kill_switch_on = 1
+		log.append({"note": "Kill switch is on: drafts are created but nothing is sent until it is off"})
+
 	try:
 		rule_list = rules.get_enabled_rules(CHANNEL_EMAIL)
 		if not rule_list:
@@ -169,9 +181,6 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler") -> str:
 		counts["customers_scanned"] = len(customers)
 
 		for aging in customers:
-			if is_kill_switch_on():
-				log.append({"note": "Kill switch turned on during the scan; stopped"})
-				break
 			_process_customer(aging, rule_list, settings, run.name, counts, log)
 	except Exception:
 		# Per-customer work is protected by savepoints; this catches failures outside it.
@@ -182,8 +191,6 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler") -> str:
 
 
 def _scan_skip_reason(settings) -> str | None:
-	if is_kill_switch_on() or settings.kill_switch:
-		return "Kill switch is on"
 	if not settings.enabled:
 		return "Due Nudge is disabled in Collection Settings"
 	if not settings.email_enabled:
@@ -195,10 +202,20 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 	entry = {"customer": aging.customer, "company": aging.company, "currency": aging.currency}
 	log.append(entry)
 
-	block = guards.customer_contact_block(aging.customer, CHANNEL_EMAIL)
-	if not block.ok:
+	if frappe.db.get_value("Customer", aging.customer, "disabled"):
+		counts["skipped_disabled"] += 1
+		entry["result"] = "Skipped: customer is disabled"
+		return
+
+	profile = guards.get_profile(aging.customer)
+	if guards.is_do_not_contact(profile, CHANNEL_EMAIL):
 		counts["skipped_do_not_contact"] += 1
-		entry["result"] = block.reason
+		entry["result"] = "Skipped: do-not-contact (Email)"
+		return
+
+	if not drafts.has_usable_email(aging.customer, profile):
+		counts["skipped_no_email"] += 1
+		entry["result"] = "Skipped: no usable email (collections contact or primary contact)"
 		return
 
 	if flt(settings.minimum_outstanding) and aging.total_outstanding < flt(settings.minimum_outstanding):
@@ -231,14 +248,14 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 			aging,
 			rule,
 			settings,
-			profile=guards.get_profile(aging.customer),
+			profile=profile,
 			lineage=lineage,
 			run=run_name,
 		)
-	except Exception:
+	except Exception as exc:
 		frappe.db.rollback(save_point=savepoint)
 		counts["errors_count"] += 1
-		entry["result"] = "Error"
+		entry["result"] = f"Error: {frappe.utils.strip_html(str(exc))}"
 		entry["error"] = traceback.format_exc(limit=-8)
 		frappe.log_error(title=f"Due Nudge: draft failed for {aging.customer}")
 		return
@@ -260,24 +277,34 @@ def scheduled_scan() -> None:
 @frappe.whitelist()
 def run_scan_now() -> str:
 	"""'Run scan now' button on Collection Settings. Collections Manager only."""
-	frappe.only_for((COLLECTIONS_MANAGER, "System Manager"))
+	# Explicit check (frappe.only_for is skipped in tests, which would hide a regression).
+	if not {COLLECTIONS_MANAGER, "System Manager"} & set(frappe.get_roles()):
+		raise frappe.PermissionError(frappe._("Only a Collections Manager can run the scan."))
 	if _scan_in_progress():
-		frappe.throw(frappe._("A scan is already running."))
+		frappe.throw(frappe._("A scan is already queued or running."))
+	run = frappe.get_doc(
+		{"doctype": "Collection Run", "status": "Queued", "triggered_by": "Manual", "run_date": nowdate()}
+	)
+	run.insert(ignore_permissions=True)
 	frappe.enqueue(
 		"due_nudge.aging.run_scan",
 		queue="long",
 		triggered_by="Manual",
+		run_name=run.name,
 		enqueue_after_commit=True,
 		job_id="due_nudge_scan",
 		deduplicate=True,
 	)
-	return "queued"
+	return run.name
 
 
 def _scan_in_progress() -> bool:
 	return bool(
 		frappe.db.exists(
 			"Collection Run",
-			{"status": "Running", "started_on": [">", add_to_date(now_datetime(), hours=-1)]},
+			{
+				"status": ["in", ["Queued", "Running"]],
+				"modified": [">", add_to_date(now_datetime(), hours=-1)],
+			},
 		)
 	)

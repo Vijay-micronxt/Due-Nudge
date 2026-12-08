@@ -15,6 +15,7 @@
   "started_on",
   "finished_on",
   "skip_reason",
+  "kill_switch_on",
   "sb_counts",
   "invoices_scanned",
   "customers_scanned",
@@ -22,6 +23,8 @@
   "drafts_superseded",
   "cb2",
   "skipped_do_not_contact",
+  "skipped_disabled",
+  "skipped_no_email",
   "skipped_no_rule",
   "skipped_duplicate",
   "skipped_below_minimum",
@@ -38,7 +41,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Running\nCompleted\nSkipped\nFailed",
+   "options": "Queued\nRunning\nCompleted\nSkipped\nFailed",
    "read_only": 1
   },
   {
@@ -166,13 +169,33 @@
    "fieldtype": "Code",
    "label": "Error",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Drafts were created but nothing is sent while the kill switch is on.",
+   "fieldname": "kill_switch_on",
+   "fieldtype": "Check",
+   "label": "Kill Switch Was On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "skipped_disabled",
+   "fieldtype": "Int",
+   "label": "Skipped (Disabled Customer)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "skipped_no_email",
+   "fieldtype": "Int",
+   "label": "Skipped (No Usable Email)",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 09:18:47.033489",
+ "modified": "2026-12-08 00:58:31.561070",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Run",
