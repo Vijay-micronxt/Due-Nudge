@@ -92,22 +92,31 @@ def create() -> dict:
 	return summary
 
 
-def create_bulk(invoices: int = 5000, per_customer: int = 10) -> dict:
-	"""Extra invoices for the performance case (TC-027), spread over D-1 to D-120."""
+def create_bulk(invoices: int = 5000, per_customer: int = 10, worker: int = 0, workers: int = 1) -> dict:
+	"""Extra invoices for the performance case (TC-027), spread over D-1 to D-120.
+
+	Commits after each customer, so an interrupted run resumes where it stopped.
+	`worker`/`workers` split the customers between parallel processes.
+	"""
 	_check_site()
 	company = ensure_company()
 	ensure_item()
 	ensure_customer_group(BULK_GROUP)
-	existing = frappe.db.count("Sales Invoice", {"customer_group": BULK_GROUP, "docstatus": 1})
-	made = 0
-	for n in range(existing, invoices):
-		customer = ensure_customer(f"DN Bulk {n // per_customer + 1:04d}", BULK_GROUP)
-		make_invoice(customer, company, 500 + (n * 37) % 20000, 1 + (n * 7) % 120)
-		made += 1
-		if made % 200 == 0:
-			frappe.db.commit()
 	frappe.db.commit()
-	return {"existing": existing, "created": made, "total": max(existing, invoices)}
+	made = 0
+	for index in range(-(-invoices // per_customer)):
+		if index % workers != worker:
+			continue
+		customer = ensure_customer(f"DN Bulk {index + 1:04d}", BULK_GROUP)
+		first = index * per_customer
+		wanted = min(per_customer, invoices - first)
+		have = frappe.db.count("Sales Invoice", {"customer": customer, "docstatus": 1})
+		for n in range(first + have, first + wanted):
+			make_invoice(customer, company, 500 + (n * 37) % 20000, 1 + (n * 7) % 120)
+			made += 1
+		frappe.db.commit()
+	total = frappe.db.count("Sales Invoice", {"customer": ("like", "DN Bulk %"), "docstatus": 1})
+	return {"created": made, "total": total}
 
 
 # helpers
