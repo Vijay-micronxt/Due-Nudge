@@ -6,13 +6,16 @@ from frappe.model.workflow import apply_workflow
 
 from due_nudge import aging
 from due_nudge.constants import APPROVED, CANCELLED, DRAFT, PENDING_APPROVAL
+from due_nudge.drafts import reject_draft
 from due_nudge.tests.utils import (
 	EXTERNAL_DOCTYPES,
 	DueNudgeTestCase,
 	drafts_for,
 	make_customer,
+	make_exec_user,
 	make_invoice,
 	make_rule,
+	set_settings,
 )
 
 test_ignore = EXTERNAL_DOCTYPES
@@ -57,9 +60,60 @@ class TestCollectionDraft(DueNudgeTestCase):
 		doc.body = "<p>changed</p>"
 		self.assertRaises(frappe.ValidationError, doc.save)
 
-	def test_cancel(self):
-		doc = apply_workflow(self.draft, "Cancel")
+	def test_reject_requires_reason(self):
+		self.assertRaises(frappe.ValidationError, apply_workflow, self.draft, "Reject")
+		self.assertRaises(frappe.ValidationError, reject_draft, self.draft.name, "  ")
+
+	def test_reject_with_reason(self):
+		reject_draft(self.draft.name, "Customer paid by cheque yesterday")
+		doc = frappe.get_doc("Collection Draft", self.draft.name)
 		self.assertEqual(doc.status, CANCELLED)
+		self.assertEqual(doc.rejection_reason, "Customer paid by cheque yesterday")
+		self.assertEqual(doc.cancelled_by, "Administrator")
+		self.assertTrue(doc.cancelled_on)
+
+	def test_cancel_approved_with_reason(self):
+		apply_workflow(self.draft, "Approve")
+		reject_draft(self.draft.name, "Wrong contact", action="Cancel")
+		self.assertEqual(frappe.db.get_value("Collection Draft", self.draft.name, "status"), CANCELLED)
+
+	def test_pending_has_no_plain_cancel(self):
+		# "Cancel" from Pending Approval was replaced by "Reject" (needs a reason).
+		self.assertRaises(frappe.ValidationError, apply_workflow, self.draft, "Cancel")
+
+	def test_hand_edit_flagged(self):
+		self.assertFalse(self.draft.body_edited)
+		self.draft.body = "<p>Please pay soon.</p>"
+		self.draft.save()
+		self.assertTrue(frappe.db.get_value("Collection Draft", self.draft.name, "body_edited"))
+
+	def test_block_self_approval_of_edits(self):
+		editor = make_exec_user("dn.editor@example.com")
+		other = make_exec_user("dn.other@example.com")
+		frappe.set_user(editor)
+		doc = frappe.get_doc("Collection Draft", self.draft.name)
+		doc.subject = "Edited by the editor"
+		doc.save(ignore_version=False)  # Frappe skips versions in tests by default
+
+		set_settings(block_self_approval_of_edits=1)
+		self.assertRaises(
+			frappe.PermissionError,
+			apply_workflow,
+			frappe.get_doc("Collection Draft", self.draft.name),
+			"Approve",
+		)
+		frappe.set_user(other)
+		doc = apply_workflow(frappe.get_doc("Collection Draft", self.draft.name), "Approve")
+		self.assertEqual(doc.approved_by, other)
+
+	def test_self_approval_of_edits_allowed_by_default(self):
+		editor = make_exec_user("dn.editor2@example.com")
+		frappe.set_user(editor)
+		doc = frappe.get_doc("Collection Draft", self.draft.name)
+		doc.subject = "Edited"
+		doc.save(ignore_version=False)
+		doc = apply_workflow(frappe.get_doc("Collection Draft", self.draft.name), "Approve")
+		self.assertEqual(doc.approved_by, editor)
 
 	def test_edit_while_pending_is_tracked(self):
 		self.draft.subject = "Edited subject"
@@ -69,17 +123,7 @@ class TestCollectionDraft(DueNudgeTestCase):
 		)
 
 	def test_executive_can_approve(self):
-		user = "dn.exec@example.com"
-		if not frappe.db.exists("User", user):
-			frappe.get_doc(
-				{
-					"doctype": "User",
-					"email": user,
-					"first_name": "Exec",
-					"send_welcome_email": 0,
-					"roles": [{"role": "Collections Executive"}],
-				}
-			).insert(ignore_permissions=True)
+		user = make_exec_user("dn.exec@example.com")
 		frappe.set_user(user)
 		doc = apply_workflow(frappe.get_doc("Collection Draft", self.draft.name), "Approve")
 		self.assertEqual(doc.approved_by, user)

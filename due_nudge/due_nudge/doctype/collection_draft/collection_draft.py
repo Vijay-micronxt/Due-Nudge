@@ -6,10 +6,25 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import now_datetime, split_emails, validate_email_address
 
-from due_nudge.constants import APPROVED, DRAFT, FAILED, PENDING_APPROVAL
+from due_nudge.constants import APPROVED, CANCELLED, DRAFT, FAILED, PENDING_APPROVAL
 
-# Fields a human may not change once a draft is approved (send it back first).
+# Fields a human may not change once a draft is approved (cancel it instead).
 LOCKED_WHEN_APPROVED = ("subject", "body", "recipients", "cc")
+# Message fields: a hand edit here stops automatic re-rendering before sending.
+MESSAGE_FIELDS = ("subject", "body")
+
+
+def user_edited_draft(draft_name: str, user: str, fields=LOCKED_WHEN_APPROVED) -> bool:
+	"""True if `user` changed any of `fields` on the draft, per its version history."""
+	for data in frappe.get_all(
+		"Version",
+		filters={"ref_doctype": "Collection Draft", "docname": draft_name, "owner": user},
+		pluck="data",
+	):
+		changed = (frappe.parse_json(data) or {}).get("changed") or []
+		if any(row and row[0] in fields for row in changed):
+			return True
+	return False
 
 
 class CollectionDraft(Document):
@@ -21,7 +36,9 @@ class CollectionDraft(Document):
 		if not before:
 			return
 		self.validate_no_edit_after_approval(before)
+		self.track_hand_edits(before)
 		self.track_approval(before)
+		self.track_cancellation(before)
 
 	def validate_emails(self):
 		for fieldname in ("recipients", "cc"):
@@ -38,12 +55,23 @@ class CollectionDraft(Document):
 					).format(", ".join(changed))
 				)
 
+	def track_hand_edits(self, before):
+		if any((self.get(f) or "") != (before.get(f) or "") for f in MESSAGE_FIELDS):
+			self.body_edited = 1
+
 	def track_approval(self, before):
 		if self.status == before.status:
 			return
 		if self.status == APPROVED:
 			if not split_emails(self.recipients or ""):
 				frappe.throw(_("Add at least one recipient email before approving."))
+			if frappe.db.get_single_value("Collection Settings", "block_self_approval_of_edits") and (
+				user_edited_draft(self.name, frappe.session.user)
+			):
+				frappe.throw(
+					_("You edited this draft, so someone else must approve it (Collection Settings)."),
+					frappe.PermissionError,
+				)
 			self.approved_by = frappe.session.user
 			self.approved_on = now_datetime()
 			self.status_reason = None
@@ -52,6 +80,14 @@ class CollectionDraft(Document):
 		elif self.status in (DRAFT, PENDING_APPROVAL):
 			self.approved_by = None
 			self.approved_on = None
+
+	def track_cancellation(self, before):
+		if self.status != CANCELLED or before.status == CANCELLED:
+			return
+		if not (self.rejection_reason or "").strip():
+			frappe.throw(_("A reason is required to reject or cancel a draft."))
+		self.cancelled_by = frappe.session.user
+		self.cancelled_on = now_datetime()
 
 	def on_update(self):
 		before = self.get_doc_before_save()

@@ -41,11 +41,14 @@ WORKFLOW_TRANSITIONS = [
 	(DRAFT, "Cancel", CANCELLED, (EXE, MGR)),
 	(PENDING_APPROVAL, "Approve", APPROVED, (EXE, MGR)),
 	(PENDING_APPROVAL, "Send Back", DRAFT, (EXE, MGR)),
-	(PENDING_APPROVAL, "Cancel", CANCELLED, (EXE, MGR)),
+	(PENDING_APPROVAL, "Reject", CANCELLED, (EXE, MGR)),
 	(APPROVED, "Cancel", CANCELLED, (EXE, MGR)),
 	(FAILED, "Retry", APPROVED, (MGR,)),
 	(FAILED, "Cancel", CANCELLED, (MGR,)),
 ]
+
+# Transitions shipped by earlier versions and since replaced; removed on migrate.
+RETIRED_TRANSITIONS = [(PENDING_APPROVAL, "Cancel")]
 
 DEFAULT_TEMPLATE_SUBJECT = (
 	"Payment reminder: {{ total_outstanding_formatted }} outstanding with {{ company }}"
@@ -94,30 +97,51 @@ def ensure_workflow() -> None:
 			)
 
 	if frappe.db.exists("Workflow", WORKFLOW_NAME):
-		return
+		wf = frappe.get_doc("Workflow", WORKFLOW_NAME)
+	else:
+		wf = frappe.new_doc("Workflow")
+		wf.workflow_name = WORKFLOW_NAME
+		wf.document_type = "Collection Draft"
+		wf.workflow_state_field = "status"
+		wf.is_active = 1
+		wf.send_email_alert = 0
 
-	wf = frappe.new_doc("Workflow")
-	wf.workflow_name = WORKFLOW_NAME
-	wf.document_type = "Collection Draft"
-	wf.workflow_state_field = "status"
-	wf.is_active = 1
-	wf.send_email_alert = 0
+	if sync_workflow_rows(wf) or wf.is_new():
+		wf.save(ignore_permissions=True)
+
+
+def sync_workflow_rows(wf) -> bool:
+	"""Add missing states and transitions; drop retired ones. Other site changes are kept."""
+	changed = False
+	have_states = {(r.state, r.allow_edit) for r in wf.states}
 	for state, (_style, roles) in WORKFLOW_STATES.items():
 		for role in roles:
-			wf.append("states", {"state": state, "doc_status": "0", "allow_edit": role})
+			if (state, role) not in have_states:
+				wf.append("states", {"state": state, "doc_status": "0", "allow_edit": role})
+				changed = True
+
+	retired = set(RETIRED_TRANSITIONS)
+	keep = [t for t in wf.transitions if (t.state, t.action) not in retired]
+	if len(keep) != len(wf.transitions):
+		wf.set("transitions", keep)
+		changed = True
+
+	have = {(t.state, t.action, t.next_state, t.allowed) for t in wf.transitions}
 	for state, action, next_state, roles in WORKFLOW_TRANSITIONS:
 		for role in roles:
-			wf.append(
-				"transitions",
-				{
-					"state": state,
-					"action": action,
-					"next_state": next_state,
-					"allowed": role,
-					"allow_self_approval": 1,
-				},
-			)
-	wf.insert(ignore_permissions=True)
+			if (state, action, next_state, role) not in have:
+				wf.append(
+					"transitions",
+					{
+						"state": state,
+						"action": action,
+						"next_state": next_state,
+						"allowed": role,
+						"allow_self_approval": 1,
+					},
+				)
+				changed = True
+	return changed
 
 
 def ensure_default_email_template() -> None:

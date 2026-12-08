@@ -10,6 +10,7 @@
   "status",
   "customer",
   "customer_name",
+  "customer_group",
   "company",
   "cb1",
   "stage",
@@ -32,6 +33,7 @@
   "email_template",
   "subject",
   "body",
+  "body_edited",
   "sb_generation",
   "generated_by",
   "ai_confidence",
@@ -45,6 +47,9 @@
   "approved_by",
   "approved_on",
   "status_reason",
+  "rejection_reason",
+  "cancelled_by",
+  "cancelled_on",
   "sb_sending",
   "is_dry_run",
   "sent_on",
@@ -370,12 +375,51 @@
    "fieldtype": "Date",
    "label": "Trigger Due Date",
    "read_only": 1
+  },
+  {
+   "fetch_from": "customer.customer_group",
+   "fieldname": "customer_group",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Customer Group",
+   "options": "Customer Group",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Subject or body was changed by a person. Such drafts are not re-rendered automatically.",
+   "fieldname": "body_edited",
+   "fieldtype": "Check",
+   "label": "Edited by Hand",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.rejection_reason",
+   "fieldname": "rejection_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason for Rejection or Cancellation",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.cancelled_by",
+   "fieldname": "cancelled_by",
+   "fieldtype": "Link",
+   "label": "Cancelled By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.cancelled_by",
+   "fieldname": "cancelled_on",
+   "fieldtype": "Datetime",
+   "label": "Cancelled On",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 00:20:28.194637",
+ "modified": "2026-12-08 00:58:33.839904",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Draft",
