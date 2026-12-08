@@ -14,6 +14,8 @@
   "cb1",
   "currency",
   "invoice_total",
+  "ledger_outstanding",
+  "credit_applied",
   "outstanding_amount",
   "pre_send_outstanding"
  ],
@@ -68,6 +70,22 @@
    "read_only": 1
   },
   {
+   "description": "Instalment outstanding before credits on account",
+   "fieldname": "ledger_outstanding",
+   "fieldtype": "Currency",
+   "label": "Outstanding in Ledger",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "description": "Credit notes and unallocated payments taken off this instalment",
+   "fieldname": "credit_applied",
+   "fieldtype": "Currency",
+   "label": "Credit Applied",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
    "fieldname": "outstanding_amount",
    "fieldtype": "Currency",
    "in_list_view": 1,
@@ -103,7 +121,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-08 00:20:27.373044",
+ "modified": "2026-12-08 09:15:38.182036",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Draft Invoice",

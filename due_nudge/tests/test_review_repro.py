@@ -22,6 +22,7 @@ from due_nudge.tests.utils import (
 	ensure_customer_group,
 	ensure_outgoing_email_account,
 	get_company,
+	make_advance,
 	make_customer,
 	make_exec_user,
 	make_invoice,
@@ -35,34 +36,6 @@ TODAY = getdate(nowdate())
 
 def mark_sent(name, dry_run=0):
 	drafts.set_system_status(name, SENT, "test", is_dry_run=dry_run, sent_on=frappe.utils.now_datetime())
-
-
-def make_advance(customer, amount):
-	company = get_company()
-	receivable, cash = frappe.get_cached_value(
-		"Company", company, ["default_receivable_account", "default_cash_account"]
-	)
-	pe = frappe.get_doc(
-		{
-			"doctype": "Payment Entry",
-			"payment_type": "Receive",
-			"company": company,
-			"posting_date": nowdate(),
-			"party_type": "Customer",
-			"party": customer,
-			"paid_from": receivable,
-			"paid_to": cash,
-			"paid_amount": amount,
-			"received_amount": amount,
-			"source_exchange_rate": 1,
-			"target_exchange_rate": 1,
-			"reference_no": "DN-ADV",
-			"reference_date": nowdate(),
-		}
-	)
-	pe.insert(ignore_permissions=True)
-	pe.submit()
-	return pe
 
 
 class TestReminderRecordRepro(DueNudgeTestCase):
@@ -150,7 +123,6 @@ class TestReminderRecordRepro(DueNudgeTestCase):
 
 
 class TestSettledMoneyRepro(DueNudgeTestCase):
-	@unittest.expectedFailure
 	def test_todo04_credit_note_settles_invoice(self):
 		from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 
@@ -163,7 +135,6 @@ class TestSettledMoneyRepro(DueNudgeTestCase):
 		run_scan()
 		self.assertEqual(drafts_for(c), [], "an invoice fully returned by a credit note was chased")
 
-	@unittest.expectedFailure
 	def test_todo04_unlinked_advance_reduces_amount(self):
 		make_rule("Overdue 7", 7)
 		c = make_customer()
@@ -175,7 +146,6 @@ class TestSettledMoneyRepro(DueNudgeTestCase):
 
 
 class TestProfileRenameRepro(DueNudgeTestCase):
-	@unittest.expectedFailure
 	def test_todo05_do_not_contact_survives_rename(self):
 		make_rule("Overdue 7", 7)
 		c = make_customer()

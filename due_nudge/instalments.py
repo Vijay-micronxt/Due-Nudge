@@ -14,11 +14,22 @@ Outstanding per instalment:
 - An invoice without a Payment Schedule is treated as one instalment on its due date.
 
 All instalment amounts are in the invoice (transaction) currency.
+
+Credits on account (D-5): credit notes that keep their own outstanding, payments
+and journal entries not allocated to an invoice, and overpaid invoices all show in
+the Payment Ledger as a negative balance against their own voucher. They reduce
+the amount chased: a credit note first reduces the invoice it was made against,
+then every other credit is applied to the customer's open instalments oldest first.
+Each line keeps its ledger amount (``ledger_outstanding``), the credit applied to it
+(``credit_applied``) and the amount still to collect (``outstanding_amount``).
+Credits are applied only where the receivable account currency equals the invoice
+currency; other invoices are chased at their ledger amount.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 
 import frappe
 from frappe.utils import flt, getdate
@@ -131,15 +142,101 @@ def get_schedules(invoice_names: list[str]) -> dict[str, list[dict]]:
 	return by_parent
 
 
-def fetch_open_due_lines(cutoff) -> list[dict]:
-	"""Open instalments due on or before ``cutoff`` across all submitted Sales Invoices.
+# ------------------------------------------------------------------ credits on account
 
-	Each line carries the invoice's customer, company and currency for grouping.
+
+def credit_pool(customers: Iterable[str]) -> dict[tuple[str, str, str], list[dict]]:
+	"""Unallocated credits per (customer, company, account currency), from the Payment Ledger.
+
+	A credit is a voucher whose own receivable balance is negative. Amounts are positive,
+	in the receivable account currency. ``return_against`` is set for credit notes.
 	"""
-	cutoff = getdate(cutoff)
+	customers = sorted(set(customers))
+	if not customers:
+		return {}
+	rows = frappe.db.sql(
+		"""
+		select party, company, account_currency, against_voucher_type as voucher_type,
+			against_voucher_no as voucher_no, min(posting_date) as posting_date,
+			sum(amount_in_account_currency) as balance
+		from `tabPayment Ledger Entry`
+		where party_type = 'Customer' and party in %(customers)s and delinked = 0
+			and account_type = 'Receivable' and docstatus = 1
+		group by party, company, account_currency, against_voucher_type, against_voucher_no
+		having balance < %(tolerance)s
+		""",
+		{"customers": customers, "tolerance": -TOLERANCE},
+		as_dict=True,
+	)
+	invoice_credits = [r.voucher_no for r in rows if r.voucher_type == "Sales Invoice"]
+	return_against = (
+		dict(
+			frappe.get_all(
+				"Sales Invoice",
+				filters={"name": ["in", invoice_credits], "is_return": 1},
+				fields=["name", "return_against"],
+				as_list=True,
+			)
+		)
+		if invoice_credits
+		else {}
+	)
+	pool: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
+	for r in sorted(rows, key=lambda r: (getdate(r.posting_date), r.voucher_no)):
+		pool[(r.party, r.company, r.account_currency)].append(
+			{
+				"voucher_type": r.voucher_type,
+				"voucher_no": r.voucher_no,
+				"amount": flt(-r.balance, 2),
+				"return_against": return_against.get(r.voucher_no),
+			}
+		)
+	return pool
+
+
+def apply_credits(lines: list[dict], credits: list[dict]) -> float:
+	"""Apply credits to the lines (all open instalments of one customer, company and currency).
+
+	Credit notes go to their own invoice first; what is left goes oldest instalment first.
+	Sets ``credit_applied`` and reduces ``outstanding_amount`` on each line. Returns the
+	credit left over.
+	"""
+	order = sorted(
+		lines,
+		key=lambda r: (getdate(r["due_date"]), getdate(r["posting_date"]), r["sales_invoice"]),
+	)
+
+	def take(targets: list[dict], amount: float) -> float:
+		for line in targets:
+			if amount <= 0:
+				break
+			used = min(amount, line["outstanding_amount"])
+			if used > 0:
+				line["credit_applied"] = flt(line["credit_applied"] + used, 2)
+				line["outstanding_amount"] = flt(line["outstanding_amount"] - used, 2)
+				amount = flt(amount - used, 2)
+		return amount
+
+	left = 0.0
+	for credit in credits:
+		amount = credit["amount"]
+		if credit.get("return_against"):
+			amount = take([r for r in order if r["sales_invoice"] == credit["return_against"]], amount)
+		left = flt(left + amount, 2)
+	return take(order, left)
+
+
+# ------------------------------------------------------------------ open lines
+
+
+def open_lines(filters: dict | None = None) -> list[dict]:
+	"""Every open instalment of submitted Sales Invoices, with credits on account applied.
+
+	Lines fully covered by credits are kept, with ``outstanding_amount`` 0.
+	"""
 	invoices = frappe.get_all(
 		"Sales Invoice",
-		filters={"docstatus": 1, "outstanding_amount": [">", 0], "posting_date": ["<=", cutoff]},
+		filters={"docstatus": 1, "outstanding_amount": [">", 0], **(filters or {})},
 		fields=list(INVOICE_FIELDS),
 		order_by="posting_date asc, name asc",
 	)
@@ -147,18 +244,51 @@ def fetch_open_due_lines(cutoff) -> list[dict]:
 	lines: list[dict] = []
 	for inv in invoices:
 		for line in due_lines(inv, schedules.get(inv.name, [])):
-			if line["due_date"] <= cutoff and line["outstanding_amount"] > 0:
+			if line["outstanding_amount"] > 0:
 				lines.append(
 					{
 						**line,
+						"ledger_outstanding": line["outstanding_amount"],
+						"credit_applied": 0.0,
 						"customer": inv.customer,
 						"customer_name": inv.customer_name,
 						"customer_group": inv.customer_group,
 						"company": inv.company,
 						"currency": inv.currency,
+						"_credit_currency": inv.party_account_currency or inv.currency,
 					}
 				)
+	pool = credit_pool(line["customer"] for line in lines)
+	groups: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
+	for line in lines:
+		if line.pop("_credit_currency") == line["currency"]:
+			groups[(line["customer"], line["company"], line["currency"])].append(line)
+	for key, group in groups.items():
+		if pool.get(key):
+			apply_credits(group, pool[key])
 	return lines
+
+
+def fetch_open_due_lines(cutoff) -> list[dict]:
+	"""Open instalments due on or before ``cutoff`` with an amount still to collect.
+
+	Each line carries the invoice's customer, company and currency for grouping.
+	Credits are applied across all open instalments first, so they reach the oldest.
+	"""
+	cutoff = getdate(cutoff)
+	return [
+		line
+		for line in open_lines()
+		if line["due_date"] <= cutoff and line["posting_date"] <= cutoff and line["outstanding_amount"] > 0
+	]
+
+
+def live_lines(customer: str, company: str, currency: str) -> dict[str, dict[str, dict]]:
+	"""Current open instalments of one customer, net of credits: invoice -> schedule_row -> line."""
+	out: dict[str, dict[str, dict]] = defaultdict(dict)
+	for line in open_lines({"customer": customer, "company": company, "currency": currency}):
+		out[line["sales_invoice"]][line["schedule_row"]] = line
+	return out
 
 
 def live_outstanding_by_line(sales_invoice: str) -> dict[str, float]:

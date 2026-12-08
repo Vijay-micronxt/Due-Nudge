@@ -245,6 +245,48 @@ def pay_invoice(sales_invoice: str, amount: float | None = None):
 	return pe
 
 
+def make_advance(customer: str, amount: float):
+	"""Unallocated customer payment (an advance), received in cash."""
+	company = get_company()
+	receivable, cash = frappe.get_cached_value(
+		"Company", company, ["default_receivable_account", "default_cash_account"]
+	)
+	pe = frappe.get_doc(
+		{
+			"doctype": "Payment Entry",
+			"payment_type": "Receive",
+			"company": company,
+			"posting_date": nowdate(),
+			"party_type": "Customer",
+			"party": customer,
+			"paid_from": receivable,
+			"paid_to": cash,
+			"paid_amount": amount,
+			"received_amount": amount,
+			"source_exchange_rate": 1,
+			"target_exchange_rate": 1,
+			"reference_no": "DN-ADV",
+			"reference_date": nowdate(),
+		}
+	)
+	pe.insert(ignore_permissions=True)
+	pe.submit()
+	return pe
+
+
+def make_credit_note(sales_invoice: str, amount: float | None = None):
+	"""Credit note (sales return) against an invoice, for its full value or `amount`."""
+	from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+
+	cn = make_sales_return(sales_invoice)
+	if amount is not None:
+		cn.items[0].rate = amount
+		cn.items[0].qty = -1
+	cn.insert(ignore_permissions=True)
+	cn.submit()
+	return cn
+
+
 def make_rule(stage: str, offset: int, group: str | None = None, **kw) -> str:
 	rule = frappe.get_doc(
 		{

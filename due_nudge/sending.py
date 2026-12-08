@@ -6,7 +6,7 @@ Order of checks for each draft (any failure stops the send):
 	3. Customer disabled / do-not-contact                              -> Cancelled
 	4. Daily cap per customer                                          -> defer
 	5. Recipient present                                               -> Failed
-	6. Pre-send balance check (re-read each instalment of each Sales Invoice):
+	6. Pre-send balance check (re-read each instalment and the credits on account):
 	     all paid                                                       -> Cancelled
 	     any balance changed: paid lines dropped, stage re-picked; re-rendered and sent,
 	     or back to Pending Approval if the message was edited by hand
@@ -59,46 +59,51 @@ class PreSendResult:
 	total: float
 	changed: bool
 	all_paid: bool
+	# Keyed by the draft's child row name: amount still to collect, and the ledger amount.
 	current: dict[str, float] = field(default_factory=dict)
+	ledger: dict[str, float] = field(default_factory=dict)
 
 
 # ------------------------------------------------------------------ pre-send check
 
 
-def current_outstanding(sales_invoice: str, schedule_row: str = instalments.NO_SCHEDULE) -> float:
-	"""Live outstanding of one instalment (or of the whole invoice when it has no schedule).
-
-	Cancelled or missing invoices count as 0. Amounts are in the invoice currency.
-	"""
-	return _line_amount(instalments.live_outstanding_by_line(sales_invoice), schedule_row)
-
-
-def _line_amount(live: dict[str, float], schedule_row: str | None) -> float:
+def _live_line(
+	live: dict[str, dict[str, dict]], sales_invoice: str, schedule_row: str | None
+) -> tuple[float, float]:
+	"""(amount to collect, ledger amount) of one draft line; paid or cancelled lines are (0, 0)."""
+	lines = live.get(sales_invoice, {})
 	if schedule_row:
-		return flt(live.get(schedule_row, 0.0), 2)
+		line = lines.get(schedule_row)
+		return (
+			(flt(line["outstanding_amount"], 2), flt(line["ledger_outstanding"], 2)) if line else (0.0, 0.0)
+		)
 	# No schedule row recorded: the whole invoice (drafts made before instalment tracking).
-	return flt(sum(live.values()), 2)
+	return (
+		flt(sum(r["outstanding_amount"] for r in lines.values()), 2),
+		flt(sum(r["ledger_outstanding"] for r in lines.values()), 2),
+	)
 
 
 def pre_send_check(draft) -> PreSendResult:
 	"""Re-read every instalment on the draft and compare with the amounts at draft time.
 
+	Reads the customer's open instalments and credits on account from the ledger now,
+	so a payment, credit note or advance posted after drafting is taken into account.
 	``current`` is keyed by the draft's child row name, since one invoice can have
 	several instalments on the same draft.
 	"""
+	live = instalments.live_lines(draft.customer, draft.company, draft.currency)
 	current: dict[str, float] = {}
-	live_by_invoice: dict[str, dict[str, float]] = {}
+	ledger: dict[str, float] = {}
 	changed = False
 	for row in draft.invoices:
-		if row.sales_invoice not in live_by_invoice:
-			live_by_invoice[row.sales_invoice] = instalments.live_outstanding_by_line(row.sales_invoice)
-		now_amt = _line_amount(live_by_invoice[row.sales_invoice], row.schedule_row)
-		current[row.name] = now_amt
+		now_amt, ledger_amt = _live_line(live, row.sales_invoice, row.schedule_row)
+		current[row.name], ledger[row.name] = now_amt, ledger_amt
 		row.db_set("pre_send_outstanding", now_amt, update_modified=False)
 		if now_amt != flt(row.outstanding_amount, 2):
 			changed = True
 	total = flt(sum(current.values()), 2)
-	return PreSendResult(total=total, changed=changed, all_paid=total <= 0, current=current)
+	return PreSendResult(total=total, changed=changed, all_paid=total <= 0, current=current, ledger=ledger)
 
 
 REFRESH_SEND = "send"
@@ -134,6 +139,8 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 	keep = [r for r in draft.invoices if check.current.get(r.name, 0) > 0]
 	for row in keep:
 		row.outstanding_amount = check.current[row.name]
+		row.ledger_outstanding = check.ledger.get(row.name) or row.outstanding_amount
+		row.credit_applied = flt(row.ledger_outstanding - row.outstanding_amount, 2)
 		row.days_overdue = days_overdue(row.due_date, as_of)
 		aging.invoices.append(
 			{
@@ -145,6 +152,8 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 				"days_overdue": row.days_overdue,
 				"grand_total": row.invoice_total,
 				"outstanding_amount": row.outstanding_amount,
+				"ledger_outstanding": row.ledger_outstanding,
+				"credit_applied": row.credit_applied,
 			}
 		)
 	reminders.cancel_lines(draft.name, {reminders.line_key(line) for line in aging.invoices})
@@ -164,6 +173,7 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 
 	draft.set("invoices", keep)
 	draft.total_outstanding = aging.total_outstanding
+	draft.credits_applied = aging.credits_applied
 	draft.max_days_overdue = aging.key_days
 	draft.stage, draft.rule = best.stage, best.rule
 	if draft.stage != old_stage:

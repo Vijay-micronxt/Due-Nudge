@@ -42,6 +42,11 @@ class CustomerAging:
 		return flt(sum(flt(i["outstanding_amount"]) for i in self.invoices), 2)
 
 	@property
+	def credits_applied(self) -> float:
+		"""Credits on account taken off the lines on this draft (credit notes, advances)."""
+		return flt(sum(flt(i.get("credit_applied")) for i in self.invoices), 2)
+
+	@property
 	def key_days(self) -> int:
 		"""Days overdue of the most overdue instalment (negative = not yet due)."""
 		return max(i["days_overdue"] for i in self.invoices)
@@ -96,6 +101,8 @@ def group_by_customer(lines: list[dict], as_of) -> list[CustomerAging]:
 				"days_overdue": days_overdue(line["due_date"], as_of),
 				"grand_total": flt(line["grand_total"]),
 				"outstanding_amount": flt(line["outstanding_amount"]),
+				"ledger_outstanding": flt(line.get("ledger_outstanding", line["outstanding_amount"])),
+				"credit_applied": flt(line.get("credit_applied")),
 			}
 		)
 	return list(groups.values())

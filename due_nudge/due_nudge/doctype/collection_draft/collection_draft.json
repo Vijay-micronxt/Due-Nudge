@@ -21,6 +21,7 @@
   "sb_amounts",
   "currency",
   "total_outstanding",
+  "credits_applied",
   "cb2",
   "max_days_overdue",
   "trigger_invoice",
@@ -156,6 +157,14 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Total Outstanding",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "description": "Credit notes and unallocated payments taken off the amounts below",
+   "fieldname": "credits_applied",
+   "fieldtype": "Currency",
+   "label": "Credits Applied",
    "options": "currency",
    "read_only": 1
   },
@@ -419,7 +428,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 00:58:33.839904",
+ "modified": "2026-12-08 09:15:38.183184",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Draft",

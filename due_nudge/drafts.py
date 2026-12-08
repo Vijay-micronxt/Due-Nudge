@@ -10,7 +10,7 @@ import json
 from typing import TYPE_CHECKING
 
 import frappe
-from frappe.utils import add_days, escape_html, fmt_money, formatdate, now_datetime
+from frappe.utils import add_days, escape_html, flt, fmt_money, formatdate, now_datetime
 
 from due_nudge import approval, reminders
 from due_nudge.constants import (
@@ -111,16 +111,30 @@ def invoice_label(inv: dict) -> str:
 	return label
 
 
+def _ledger_amount(inv: dict) -> float:
+	return flt(inv.get("ledger_outstanding") or inv["outstanding_amount"])
+
+
 def invoice_table_html(invoices: list[dict], currency: str) -> str:
+	"""Invoice lines at their ledger amount; with credits on account, a "Less" row and the net total."""
 	rows = "".join(
 		"<tr>"
 		f"<td>{escape_html(invoice_label(inv))}</td>"
 		f"<td>{formatdate(inv['posting_date'])}</td>"
 		f"<td>{formatdate(inv['due_date'])}</td>"
-		f"<td style='text-align:right'>{fmt_money(inv['outstanding_amount'], currency=currency)}</td>"
+		f"<td style='text-align:right'>{fmt_money(_ledger_amount(inv), currency=currency)}</td>"
 		"</tr>"
 		for inv in invoices
 	)
+	credits = flt(sum(flt(inv.get("credit_applied")) for inv in invoices), 2)
+	if credits > 0:
+		net = flt(sum(flt(inv["outstanding_amount"]) for inv in invoices), 2)
+		rows += (
+			"<tr><td colspan='3'>Less: credit notes and payments on account</td>"
+			f"<td style='text-align:right'>-{fmt_money(credits, currency=currency)}</td></tr>"
+			"<tr><td colspan='3'><b>Total due</b></td>"
+			f"<td style='text-align:right'><b>{fmt_money(net, currency=currency)}</b></td></tr>"
+		)
 	return (
 		"<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse'>"
 		"<thead><tr><th>Invoice</th><th>Invoice Date</th><th>Due Date</th><th>Amount Due</th></tr></thead>"
@@ -156,6 +170,8 @@ def build_context(aging: CustomerAging, stage: str, contact_name: str | None, *,
 		"invoice_table": invoice_table_html(aging.invoices, aging.currency),
 		"total_outstanding": aging.total_outstanding,
 		"total_outstanding_formatted": fmt_money(aging.total_outstanding, currency=aging.currency),
+		"credits_applied": aging.credits_applied,
+		"credits_applied_formatted": fmt_money(aging.credits_applied, currency=aging.currency),
 		"max_days_overdue": aging.key_days,
 		"today": formatdate(aging.as_of),
 	}
@@ -175,6 +191,8 @@ CONTEXT_KEYS = frozenset(
 		"invoice_table",
 		"total_outstanding",
 		"total_outstanding_formatted",
+		"credits_applied",
+		"credits_applied_formatted",
 		"max_days_overdue",
 		"today",
 	}
@@ -296,6 +314,7 @@ def create_draft(
 			"rule": rule["name"],
 			"collection_run": run,
 			"total_outstanding": aging.total_outstanding,
+			"credits_applied": aging.credits_applied,
 			"max_days_overdue": aging.key_days,
 			"trigger_invoice": aging.trigger_invoice,
 			"trigger_due_date": aging.trigger_due_date,
@@ -321,6 +340,8 @@ def create_draft(
 				"currency": aging.currency,
 				"invoice_total": inv["grand_total"],
 				"outstanding_amount": inv["outstanding_amount"],
+				"ledger_outstanding": _ledger_amount(inv),
+				"credit_applied": flt(inv.get("credit_applied")),
 			},
 		)
 
