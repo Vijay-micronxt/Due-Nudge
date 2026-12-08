@@ -807,7 +807,7 @@ Parent: M | Blocked by: Ticket 1 | Priority: High | Assignee: (product owner) / 
 
 ## Summary
 
-Start learning early. As soon as the Phase 1 rework is done, run Due Nudge on one real or friendly site with email only, in Manual mode. Phases 2 to 4 continue to be built alongside.
+Start learning early. As soon as Phase 1 is signed off (after the rework and retest), run Due Nudge on one real or friendly site with email only, in Manual mode. Phases 2 to 4 continue to be built alongside.
 
 ## Entry criteria
 
