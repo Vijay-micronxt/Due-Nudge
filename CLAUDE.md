@@ -6,7 +6,16 @@ Read `docs/SPEC.md` first. It is the source of truth for scope, DocTypes and flo
 
 ## Current scope
 
-**Phase 1 only** (see `docs/PHASE1_PROMPT.md`). Do not build WhatsApp, AI, payment links or Autopilot until Phase 1 is built, tested and reviewed by the user.
+Work **one phase at a time**, and only the phase the user names. The phase prompts are in `docs/PHASE1_PROMPT.md` to `docs/PHASE6_PROMPT.md`:
+
+1. Foundation (settings, rules, aging scan, drafts, manual mode, email, dry-run)
+2. WhatsApp via Whats91
+3. Payment links and auto-stop on payment
+4. AI wording, validator, reply classification, Promise to Pay, Disputes
+5. Semi-auto and Autopilot with guardrails
+6. Dashboards, regional languages, effectiveness reporting
+
+Do not build features from a later phase early. Each phase is built, tested and reviewed by the user before the next starts.
 
 ## Environment
 
