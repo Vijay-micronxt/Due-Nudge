@@ -278,7 +278,6 @@ class TestRecordsAndApprovalRepro(DueNudgeTestCase):
 		with self.assertRaises(drafts.TemplateVariableError):
 			drafts.validate_template(tpl.name)
 
-	@unittest.expectedFailure
 	def test_todo37_daily_scan_in_long_queue(self):
 		events = frappe.get_hooks("scheduler_events")
 		self.assertIn("due_nudge.aging.scheduled_scan", events.get("daily_long", []))

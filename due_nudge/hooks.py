@@ -16,7 +16,8 @@ before_tests = "due_nudge.tests.setup.before_tests"
 doctype_js = {"Customer": "public/js/customer.js"}
 
 scheduler_events = {
-	"daily": [
+	# Long queue: the scan can take more than the 5 minutes ERPNext allows a short job (To-Do 37).
+	"daily_long": [
 		"due_nudge.aging.scheduled_scan",
 	],
 	"hourly": [

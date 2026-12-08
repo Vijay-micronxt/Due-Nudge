@@ -47,17 +47,21 @@ def is_holiday(holiday_list: str | None, date) -> bool:
 
 
 def messages_sent_today(customer: str, now: dt.datetime) -> int:
-	"""Messages sent, queued (Sending) or dry-run logged to a customer on `now`'s date, all channels."""
+	"""Messages sent, queued (Sending) or dry-run logged to a customer on `now`'s date, all channels.
+
+	A locking read, so it sees sends committed by other jobs after this transaction
+	began (a plain read would use the transaction's older snapshot). With the
+	customer row locked by the sender, two sends cannot both pass the cap (To-Do 10).
+	"""
 	day = getdate(now)
-	return frappe.db.count(
-		"Collection Draft",
-		[
-			["customer", "=", customer],
-			["status", "in", [SENDING, SENT]],
-			["sent_on", ">=", f"{day} 00:00:00"],
-			["sent_on", "<", f"{add_days(day, 1)} 00:00:00"],
-		],
-	)
+	return frappe.db.sql(
+		"""
+		select count(*) from `tabCollection Draft`
+		where customer = %s and status in %s and sent_on >= %s and sent_on < %s
+		lock in share mode
+		""",
+		(customer, (SENDING, SENT), f"{day} 00:00:00", f"{add_days(day, 1)} 00:00:00"),
+	)[0][0]
 
 
 def is_daily_cap_reached(customer: str, cap: int, now: dt.datetime) -> bool:

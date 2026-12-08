@@ -133,6 +133,7 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler", run_name: str | None =
 		run = frappe.get_doc({"doctype": "Collection Run", **values})
 		run.flags.ignore_permissions = True
 		run.insert()
+	_commit()
 
 	log: list[dict] = []
 	counts = dict.fromkeys(
@@ -193,12 +194,20 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler", run_name: str | None =
 
 		for aging in customers:
 			_process_customer(aging, rule_list, settings, run.name, counts, log)
+			# Commit per customer (To-Do 16): locks, including the draft naming series,
+			# are held for one customer, not the whole scan.
+			_commit()
 	except Exception:
 		# Per-customer work is protected by savepoints; this catches failures outside it.
 		frappe.log_error(title="Due Nudge aging scan failed")
 		return finish("Failed", error=traceback.format_exc())
 
 	return finish("Completed")
+
+
+def _commit() -> None:
+	if not frappe.flags.in_test:
+		frappe.db.commit()
 
 
 def _scan_skip_reason(settings) -> str | None:

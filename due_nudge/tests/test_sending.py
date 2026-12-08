@@ -338,3 +338,13 @@ class TestSending(DueNudgeTestCase):
 		self.assertEqual(expire_stale_drafts(now=add_days(getdate(), 1)), 0)
 		self.assertGreaterEqual(expire_stale_drafts(now=add_days(getdate(), 8)), 1)
 		self.assertEqual(frappe.db.get_value("Collection Draft", name, "status"), "Expired")
+
+	def test_process_send_queue_stops_at_its_budget(self):
+		set_settings(daily_cap_per_customer=0)
+		first, _ = self.approved_draft()
+		second, _ = self.approved_draft()
+		self.assertEqual(sending.process_send_queue(limit=1), {sending.OUTCOME_DRY_RUN: 1})
+		self.assertEqual(frappe.db.get_value("Collection Draft", second, "status"), APPROVED)
+		self.assertEqual(sending.process_send_queue(time_budget=-1), {})
+		self.assertEqual(sending.process_send_queue(), {sending.OUTCOME_DRY_RUN: 1})
+		self.assertEqual(frappe.db.get_value("Collection Draft", first, "status"), SENT)

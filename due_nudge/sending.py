@@ -289,6 +289,11 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 	if not gate.ok:
 		return _defer(draft_name, gate.reason)
 
+	# One send per customer at a time, so two jobs cannot both pass the daily cap (To-Do 10).
+	# Lock order is always customer, then draft, so concurrent sends cannot deadlock.
+	customer = frappe.db.get_value("Collection Draft", draft_name, "customer")
+	if customer:
+		frappe.db.sql("select name from `tabCustomer` where name = %s for update", customer)
 	draft = frappe.get_doc("Collection Draft", draft_name, for_update=True)
 	if draft.status != APPROVED:
 		return SendResult(OUTCOME_SKIPPED, f"Status is {draft.status}")
@@ -420,17 +425,34 @@ def _sender_address(email_account: str | None) -> str | None:
 # ------------------------------------------------------------------ queue processing
 
 
-def process_send_queue() -> dict[str, int]:
-	"""Try to send every Approved draft. Runs hourly and after each approval."""
+# The hourly job stays short (To-Do 37): what is left waits for the next run.
+SEND_BATCH_LIMIT = 200
+SEND_TIME_BUDGET_SECONDS = 240
+
+
+def process_send_queue(
+	limit: int = SEND_BATCH_LIMIT, time_budget: float = SEND_TIME_BUDGET_SECONDS
+) -> dict[str, int]:
+	"""Try to send Approved drafts, oldest approval first. Runs hourly; each approval also enqueues its own send.
+
+	Stops after ``limit`` drafts or ``time_budget`` seconds; the rest go in the next run.
+	"""
+	import time
+
 	settings = get_settings()
 	gate = guards.sending_allowed(settings)
 	if not gate.ok:
 		return {}
+	started = time.monotonic()
 	results: dict[str, int] = {}
 	for name in frappe.get_all(
-		"Collection Draft", filters={"status": APPROVED}, order_by="approved_on asc", pluck="name"
+		"Collection Draft",
+		filters={"status": APPROVED},
+		order_by="approved_on asc",
+		pluck="name",
+		limit=limit,
 	):
-		if is_kill_switch_on():
+		if is_kill_switch_on() or time.monotonic() - started > time_budget:
 			break
 		try:
 			result = send_draft(name, settings)
