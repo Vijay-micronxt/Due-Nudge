@@ -87,10 +87,10 @@ Menu paths: **Collection Settings** `/app/collection-settings`, **Collection Dra
 - **TC-045** Approved draft: subject and body are read-only; saving a change is blocked.
 - **TC-046** Unit tests (`test_approval.py`).
 - **TC-047** Set Default Mode to Autopilot and scan: drafts are still Pending Approval in Phase 1.
-- **TC-048** Set Draft Expiry Days to 0 and wait for the hourly expiry job (or run
-  `bench --site duenudge.test execute due_nudge.drafts.expire_stale_drafts`). Pending drafts become Expired.
-- **TC-049** Approval Queue: Customer Group = Dealers shows C1, C2 and C8. Add Min Amount 40,000: C1 and C8.
-  Add Max Amount 100,000: C1. Stage = Final with no other filter: C2 and C8.
+- **TC-048** Set Draft Expiry Days to 1 (0 turns expiry off). Drafts created more than a day ago become Expired at
+  the hourly expiry job (or run `bench --site duenudge.test execute due_nudge.drafts.expire_stale_drafts`).
+- **TC-049** Approval Queue: Customer Group = Dealers shows C1, C2 and C8. Add Min Outstanding 40,000: C1 and C8.
+  Add Max Outstanding 100,000: C1. Stage = Final with no other filter: C2 and C8.
 - Optional: Collection Settings → "Block approving your own edits". The Executive who edited C2 cannot approve it.
 
 ## E. Sending
