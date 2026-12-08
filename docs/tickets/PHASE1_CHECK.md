@@ -91,3 +91,55 @@ Manual / UI cases (TC-003, TC-004, TC-041 to TC-045, TC-051 real mailbox, TC-056
 - **D2 (A4):** keep the CC to other contacts and the Customer email-field fallback, or use only the collections contact / primary contact? Recommendation: follow the ticket (primary only) and make CC an opt-in per profile.
 - **D3 (AC-14):** keep the extra transitions "Send Back" (Pending → Draft) and "Retry" (Failed → Approved, Manager)? Recommendation: keep both; Retry is needed for TC-061.
 - **D4 (A1, AC-05):** update the ticket wording to "instalments" and to one draft per customer per company and currency.
+
+## Update after fixes (2026-12-08)
+
+The owner chose the recommendations on D1 to D4, and all 13 proposed fixes are done.
+Full suite: **115 tests, all pass**. Decisions are recorded in `docs/SPEC.md` section 15.
+
+| Item | Resolution |
+|---|---|
+| A1 / D4 | Ticket wording updated (A1, AC-05, AC-06 in `PHASE1_TICKET.md` and `ALL_TICKETS.md`): instalments; one draft per customer per company and currency. |
+| A4 / D2 | To: collections contact, else primary contact. No Customer email-field fallback. CC only for profile contacts with "CC on email" ticked (off by default). |
+| D1 | At send time: unedited drafts are re-rendered with the new balances and sent; hand-edited drafts go back to Pending Approval. Drafts track "Edited by hand". |
+| D3 | Send Back and Retry kept. |
+| AC-02 / TC-005 | Stage name unique per customer group (or among global rules). |
+| AC-03 | The collections contact must have an email. |
+| AC-08 / TC-016 | No usable email: skipped with the reason, no draft. Separate counters for disabled and no-email customers. |
+| AC-09 / TC-025 | Kill switch on: the scan runs, the run records it and notes it; sending stays blocked. |
+| AC-14 / AC-16 / TC-042 | Pending Approval → Reject (reason required); Approved → Cancel (reason required). Reason, cancelled by and on are stored. Existing sites get the workflow change on migrate. |
+| AC-16 | New setting "Block approving your own edits" (off by default). |
+| AC-21 / TC-060 | Idempotent send tested. Hourly job settles drafts stuck in Sending (Sent if an Email Queue row exists, else Failed). |
+| AC-23 / TC-071 | Run Scan Now creates a Queued Collection Run and links it; Manager only, button hidden for Executives. |
+| AC-24 / TC-049 | Approval Queue filters: customer group (with sub-groups), minimum and maximum amount; Customer Group column. |
+| TC-032 | Templates with unknown variables are rejected on the rule and before a draft is rendered (the customer is logged as an error). |
+| TC-062 | Recipients are re-read at send time; no usable email → Failed with the reason. |
+| TC-083 | Uninstall behaviour documented in the README. |
+| DoD | Test data generator (`due_nudge/tests/ticket_data.py`), manual steps (`PHASE1_TEST_STEPS.md`), decisions in the spec. |
+
+### Scan of the ticket data
+
+`ticket_data.create` then a scan, as of 2026-12-08:
+
+| Customer | Result |
+|---|---|
+| C1 Alpha Traders | "Overdue 7", 50,000 |
+| C2 Beta Stores | "Final", 2 rows, 30,000 |
+| C3 Gamma Retail | skipped: do not contact |
+| C4 Delta Corp | skipped: no usable email |
+| C5 Epsilon Mart | "Retail Overdue 10", 30,000 |
+| C6 Zeta Agency | skipped: disabled |
+| C7 Eta Supplies | "Pre-due", 12,000 |
+| C8 Theta Co | "Final", 30 rows, 138,750 |
+
+### Still open
+
+- **TC-018 conflicts with the ticket's own matching rule.** C7 is due in 2 days; section 5 says the rule
+  with the latest offset not later than the invoice's offset matches, which is R1 "Pre-due" (-3). The app
+  follows section 5, so C7 gets a draft and TC-010's "C7 skipped" does not hold. Recommendation: change
+  C7's invoice to D+5 in section 7 (then TC-010 and TC-018 hold and TC-019 still tests the -3 boundary).
+  Needs the ticket owner's call.
+- Indian GST defaults: the dev bench has no India Compliance app, so the demo company is India / INR
+  without GST setup. Collections do not depend on it.
+- Site timezone: set Asia/Kolkata on the pilot site (the test site uses ERPNext's test default).
+- Manual browser cases and the demo to the ticket owner (steps in `PHASE1_TEST_STEPS.md`).
