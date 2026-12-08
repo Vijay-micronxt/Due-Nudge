@@ -27,6 +27,39 @@ class TestCustomerCollectionProfile(DueNudgeTestCase):
 		)
 		self.assertRaises(frappe.ValidationError, profile.insert)
 
+	def test_collections_contact_needs_email(self):
+		customer = make_customer(email=None)
+		contact = frappe.get_doc(
+			{
+				"doctype": "Contact",
+				"first_name": "No Email",
+				"links": [{"link_doctype": "Customer", "link_name": customer}],
+			}
+		).insert()
+		profile = frappe.get_doc(
+			{
+				"doctype": "Customer Collection Profile",
+				"customer": customer,
+				"collections_contact": contact.name,
+			}
+		)
+		self.assertRaises(frappe.ValidationError, profile.insert)
+
+	def test_cc_is_opt_in(self):
+		from due_nudge.drafts import resolve_recipients
+
+		customer = make_customer(email="primary@example.com")
+		other = make_contact(customer, "other@example.com")
+		profile = frappe.get_doc(
+			{
+				"doctype": "Customer Collection Profile",
+				"customer": customer,
+				"alt_contacts": [{"contact": other}],  # CC not ticked
+			}
+		).insert()
+		self.assertEqual(profile.alt_contacts[0].cc_on_email, 0)
+		self.assertEqual(resolve_recipients(customer, profile)[:2], (["primary@example.com"], []))
+
 	def test_profile_contact_used_as_recipient(self):
 		from due_nudge.drafts import resolve_recipients
 

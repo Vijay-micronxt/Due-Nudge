@@ -84,7 +84,8 @@ class TestSending(DueNudgeTestCase):
 		self.assertEqual(draft.pre_send_outstanding, 0)
 		self.assertEqual(email_queue_for(name), [])
 
-	def test_pre_send_check_partial_payment_needs_reapproval(self):
+	def test_pre_send_partial_payment_refreshes_and_sends(self):
+		# D1: message not edited by hand -> re-rendered with new amounts and sent.
 		customer = make_customer()
 		si1 = make_invoice(customer, 1000, days_overdue=10)
 		si2 = make_invoice(customer, 400, days_overdue=8)
@@ -92,15 +93,38 @@ class TestSending(DueNudgeTestCase):
 		name = drafts_for(customer)[0].name
 		approve(name)
 		pay_invoice(si2.name)  # fully paid -> dropped
-		pay_invoice(si1.name, 300)  # partially paid -> amount refreshed
+		pay_invoice(si1.name, 300)  # partially paid -> refreshed
+
+		result = sending.send_draft(name, now=NOON)
+		self.assertEqual(result.outcome, sending.OUTCOME_DRY_RUN)
+		draft = frappe.get_doc("Collection Draft", name)
+		self.assertEqual(draft.status, SENT)
+		self.assertEqual([r.sales_invoice for r in draft.invoices], [si1.name])
+		self.assertEqual(draft.total_outstanding, 700)
+		self.assertNotIn(si2.name, draft.body)
+		self.assertIn("700", draft.subject)
+		payload = sending.payload_of(name)
+		self.assertEqual(payload["invoices"], [si1.name])
+		self.assertEqual(payload["total_outstanding"], 700)
+		self.assertEqual(draft.approved_by, "Administrator")
+
+	def test_pre_send_change_with_hand_edit_needs_reapproval(self):
+		customer = make_customer()
+		si = make_invoice(customer, 1000, days_overdue=10)
+		aging.run_scan(triggered_by="Manual")
+		name = drafts_for(customer)[0].name
+		doc = frappe.get_doc("Collection Draft", name)
+		doc.body = doc.body.replace("Thank you", "Thanks a lot")
+		doc.save()
+		approve(name)
+		pay_invoice(si.name, 300)
 
 		result = sending.send_draft(name, now=NOON)
 		self.assertEqual(result.outcome, sending.OUTCOME_REAPPROVAL)
 		draft = frappe.get_doc("Collection Draft", name)
 		self.assertEqual(draft.status, PENDING_APPROVAL)
-		self.assertEqual([r.sales_invoice for r in draft.invoices], [si1.name])
 		self.assertEqual(draft.total_outstanding, 700)
-		self.assertNotIn(si2.name, draft.body)
+		self.assertIn("Thanks a lot", draft.body)  # hand edit kept, not re-rendered
 		self.assertIsNone(draft.approved_by)
 
 	def test_pre_send_check_per_instalment(self):
@@ -111,18 +135,49 @@ class TestSending(DueNudgeTestCase):
 		approve(name)
 		pay_invoice(si.name, 200)  # reduces the overdue first instalment to 300
 
-		result = sending.send_draft(name, now=NOON)
-		self.assertEqual(result.outcome, sending.OUTCOME_REAPPROVAL)
+		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_DRY_RUN)
 		draft = frappe.get_doc("Collection Draft", name)
 		self.assertEqual(draft.total_outstanding, 300)
 		self.assertEqual(draft.invoices[0].outstanding_amount, 300)
 
-		# Paying the due instalment cancels the draft even though the invoice still has a balance.
+	def test_paid_instalment_cancels_draft_while_invoice_still_open(self):
+		customer = make_customer()
+		si = make_invoice(customer, 1000, instalments=[(50, 10), (50, -20)])
+		aging.run_scan(triggered_by="Manual")
+		name = drafts_for(customer)[0].name
 		approve(name)
-		pay_invoice(si.name, 300)
-		result = sending.send_draft(name, now=NOON)
-		self.assertEqual(result.outcome, sending.OUTCOME_CANCELLED)
+		pay_invoice(si.name, 500)
+		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_CANCELLED)
 		self.assertGreater(frappe.db.get_value("Sales Invoice", si.name, "outstanding_amount"), 0)
+
+	def test_send_is_idempotent(self):
+		ensure_outgoing_email_account()
+		set_settings(dry_run=0)
+		name, _si = self.approved_draft()
+		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_SENT)
+		self.assertEqual(sending.send_draft(name, now=NOON).outcome, sending.OUTCOME_SKIPPED)
+		self.assertEqual(sending.process_send_queue(), {})
+		self.assertEqual(len(email_queue_for(name)), 1)
+
+	def test_recover_stuck_sending(self):
+		name, _si = self.approved_draft()
+		frappe.db.set_value("Collection Draft", name, {"status": "Sending"}, update_modified=False)
+		frappe.db.set_value(
+			"Collection Draft", name, "modified", add_days(getdate(), -1), update_modified=False
+		)
+		self.assertEqual(sending.recover_stuck_sending(), 1)
+		self.assertEqual(frappe.db.get_value("Collection Draft", name, "status"), FAILED)
+
+	def test_email_removed_after_approval_fails(self):
+		name, _si = self.approved_draft()
+		customer = frappe.db.get_value("Collection Draft", name, "customer")
+		contact = frappe.db.get_value("Customer", customer, "customer_primary_contact")
+		c = frappe.get_doc("Contact", contact)
+		c.set("email_ids", [])
+		c.save()
+		result = sending.send_draft(name, now=NOON)
+		self.assertEqual(result.outcome, sending.OUTCOME_FAILED)
+		self.assertIn("no usable email", frappe.db.get_value("Collection Draft", name, "error"))
 
 	def test_kill_switch_blocks_send(self):
 		name, _si = self.approved_draft()

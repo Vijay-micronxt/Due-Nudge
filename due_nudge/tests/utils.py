@@ -131,6 +131,20 @@ def make_customer(
 	return customer.name
 
 
+def make_exec_user(email: str, role: str = "Collections Executive") -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": email.split("@")[0],
+				"send_welcome_email": 0,
+				"roles": [{"role": role}],
+			}
+		).insert(ignore_permissions=True)
+	return email
+
+
 def make_contact(customer: str, email: str, first_name: str = "Asha") -> str:
 	contact = frappe.get_doc(
 		{

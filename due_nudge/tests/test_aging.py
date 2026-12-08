@@ -178,14 +178,84 @@ class TestAgingScan(DueNudgeTestCase):
 		self.assertEqual(drafts_for(customer), [])
 		self.assertGreaterEqual(run.skipped_below_minimum, 1)
 
-	def test_kill_switch_skips_scan(self):
+	def test_kill_switch_scan_runs_and_notes_it(self):
+		from due_nudge import sending
+		from due_nudge.tests.utils import NOON, approve
+
 		customer = make_customer()
 		make_invoice(customer, 1000, days_overdue=10)
 		set_settings(kill_switch=1)
 		run = self.run_scan()
-		self.assertEqual(run.status, "Skipped")
-		self.assertEqual(run.skip_reason, "Kill switch is on")
+		self.assertEqual(run.status, "Completed")
+		self.assertTrue(run.kill_switch_on)
+		self.assertIn("Kill switch is on", run.log)
+		drafts = drafts_for(customer)
+		self.assertEqual(len(drafts), 1)
+		# Nothing is sent while the kill switch is on.
+		approve(drafts[0].name)
+		self.assertEqual(sending.send_draft(drafts[0].name, now=NOON).outcome, sending.OUTCOME_DEFERRED)
+
+	def test_no_usable_email_skipped(self):
+		customer = make_customer(email=None)
+		make_invoice(customer, 1000, days_overdue=10)
+		run = self.run_scan()
 		self.assertEqual(drafts_for(customer), [])
+		self.assertGreaterEqual(run.skipped_no_email, 1)
+		self.assertIn("no usable email", run.log)
+
+	def test_customer_email_field_is_not_used(self):
+		# A4: only the collections contact or the primary contact count.
+		customer = make_customer(email=None)
+		frappe.db.set_value("Customer", customer, "email_id", "generic@example.com")
+		make_invoice(customer, 1000, days_overdue=10)
+		self.run_scan()
+		self.assertEqual(drafts_for(customer), [])
+
+	def test_disabled_customer_skipped_with_own_counter(self):
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=10)
+		frappe.db.set_value("Customer", customer, "disabled", 1)
+		run = self.run_scan()
+		self.assertEqual(drafts_for(customer), [])
+		self.assertGreaterEqual(run.skipped_disabled, 1)
+		self.assertIn("customer is disabled", run.log)
+
+	def test_unknown_template_variable_blocks_draft(self):
+		template = frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": "_DN Typo Template",
+				"subject": "Reminder",
+				"response": "Total {{ total_outstanding_formatted }}",
+			}
+		).insert()
+		frappe.db.delete("Collection Rule")
+		make_rule("+7 typo", 7, email_template=template.name)
+		# The template is edited after the rule was saved (a typo slips in).
+		frappe.db.set_value(
+			"Email Template", template.name, "response", "Total {{ total_outstanding_formated }}"
+		)
+		customer = make_customer()
+		make_invoice(customer, 1000, days_overdue=10)
+		run = self.run_scan()
+		self.assertEqual(drafts_for(customer), [])
+		self.assertGreaterEqual(run.errors_count, 1)
+		self.assertIn("total_outstanding_formated", run.log)
+
+	def test_run_scan_now_returns_queued_run(self):
+		name = aging.run_scan_now()
+		run = frappe.get_doc("Collection Run", name)
+		self.assertEqual((run.status, run.triggered_by), ("Queued", "Manual"))
+		self.assertRaises(frappe.ValidationError, aging.run_scan_now)  # already queued
+		# The background job fills in the same run.
+		self.assertEqual(aging.run_scan(triggered_by="Manual", run_name=name), name)
+		self.assertEqual(frappe.db.get_value("Collection Run", name, "status"), "Completed")
+
+	def test_run_scan_now_is_manager_only(self):
+		from due_nudge.tests.utils import make_exec_user
+
+		frappe.set_user(make_exec_user("dn.exec.scan@example.com"))
+		self.assertRaises(frappe.PermissionError, aging.run_scan_now)
 
 	def test_disabled_skips_scan(self):
 		set_settings(enabled=0)
