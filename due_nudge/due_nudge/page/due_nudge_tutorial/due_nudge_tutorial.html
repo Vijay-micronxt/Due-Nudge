@@ -135,8 +135,8 @@
 	<ul>
 		<li><b>Quiet Hours Start / End</b> and <b>Holiday List</b>: when emails must not go out.</li>
 		<li><b>Daily Cap Per Customer</b>: the most reminders one customer gets in a day.</li>
-		<li><b>Minimum Outstanding</b>: customers owing less are skipped.</li>
-		<li><b>Amount Limits by Currency</b>: one row per currency with the <b>High Value Threshold</b> (larger totals always
+		<li><b>Amount Limits by Currency</b>: one row per currency with the <b>Minimum Outstanding</b>
+			(customers owing less in that currency are skipped), the <b>High Value Threshold</b> (larger totals always
 			need approval) and the auto-send maximum used in a later phase. Amounts are compared in the draft&rsquo;s own currency;
 			a draft in a currency without a row always needs approval.</li>
 		<li><b>Draft Expiry Days</b>: unsent drafts older than this expire (0 turns expiry off).</li>
@@ -180,7 +180,7 @@
 	<h2 id="dn-faq">8. Common questions</h2>
 	<h3>Why did customer X get no draft?</h3>
 	<p>Open the latest Collection Run and find the customer in the log. Usual reasons: the customer is disabled or marked
-		<i>Do Not Contact</i>; no contact with an email address; total below <i>Minimum Outstanding</i>; no reminder step
+		<i>Do Not Contact</i>; no contact with an email address; total below the <i>Minimum Outstanding</i> for its currency; no reminder step
 		reached yet; or a draft for that step already exists. Invoices due more than a few days ahead are not read at all.</p>
 	<h3>I approved a draft but it has not gone out.</h3>
 	<p>Read its <i>Status Reason</i>. "Waiting: ..." means quiet hours, a holiday, the daily limit or the kill switch; it

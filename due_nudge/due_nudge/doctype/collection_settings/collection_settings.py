@@ -15,13 +15,11 @@ class CollectionSettings(Document):
 		for fieldname in ("daily_cap_per_customer", "draft_expiry_days"):
 			if (self.get(fieldname) or 0) < 0:
 				frappe.throw(_("{0} cannot be negative.").format(self.meta.get_label(fieldname)))
-		if (self.minimum_outstanding or 0) < 0:
-			frappe.throw(_("{0} cannot be negative.").format(self.meta.get_label("minimum_outstanding")))
 		currencies = [row.currency for row in self.currency_limits]
 		if len(currencies) != len(set(currencies)):
 			frappe.throw(_("Each currency can appear only once in Amount Limits by Currency."))
 		for row in self.currency_limits:
-			for fieldname in ("high_value_threshold", "auto_send_max_amount"):
+			for fieldname in ("minimum_outstanding", "high_value_threshold", "auto_send_max_amount"):
 				if (row.get(fieldname) or 0) < 0:
 					frappe.throw(
 						_("Row {0}: {1} cannot be negative.").format(row.idx, row.meta.get_label(fieldname))

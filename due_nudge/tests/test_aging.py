@@ -174,10 +174,19 @@ class TestAgingScan(DueNudgeTestCase):
 	def test_minimum_outstanding(self):
 		customer = make_customer()
 		make_invoice(customer, 50, days_overdue=10)
-		set_settings(minimum_outstanding=100)
+		set_currency_limit(minimum_outstanding=100)
 		run = self.run_scan()
 		self.assertEqual(drafts_for(customer), [])
 		self.assertGreaterEqual(run.skipped_below_minimum, 1)
+
+	def test_minimum_outstanding_of_another_currency_does_not_apply(self):
+		# A minimum is in its own currency: a EUR minimum of 100 does not skip 50 in the
+		# company's currency (not EUR on the test sites).
+		customer = make_customer()
+		make_invoice(customer, 50, days_overdue=10)
+		set_currency_limit(currency="EUR", minimum_outstanding=100)
+		self.run_scan()
+		self.assertEqual(len(drafts_for(customer)), 1)
 
 	def test_kill_switch_scan_runs_and_notes_it(self):
 		from due_nudge import sending

@@ -31,7 +31,6 @@ SETTINGS = {
 	"quiet_hours_end": None,
 	"holiday_list": None,
 	"daily_cap_per_customer": 1,
-	"minimum_outstanding": 0,
 }
 RESTORE = (*SETTINGS, "last_run", "last_scan_on")
 

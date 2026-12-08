@@ -78,8 +78,8 @@ Global safeguards:
 **Collection Settings (Single)**
 - enabled, kill_switch
 - default_mode (Manual / Semi-auto / Autopilot)
-- currency_limits (table: currency, high_value_threshold, auto_send_max_amount); no row for a draft's currency = manual approval
-- minimum_outstanding, block_self_approval_of_edits, executives_can_approve (default on)
+- currency_limits (table: currency, minimum_outstanding, high_value_threshold, auto_send_max_amount); no row for a currency = no minimum, and its drafts need manual approval
+- block_self_approval_of_edits, executives_can_approve (default on)
 - quiet_hours_start/end (20:00 to 09:00 on install), holiday_list, daily_cap_per_customer
 - channels enabled, whatsapp_provider, default email account
 - ai_provider, ai_model, confidence_threshold
@@ -225,7 +225,7 @@ From the external review (`docs/PHASE1_FIXES_PROMPT.md`), agreed with the owner.
 - **Reminder record.** Duplicates are decided per instalment and stage by the Collection Reminder DocType, with a unique key, not by rule plus the customer's oldest invoice. Two overlapping scans cannot create the same reminder.
 - **Email result.** A queued email is not Sent: the draft stays Sending until the Email Queue row is Sent; Error or Expired (or an unsubscribed recipient) makes it Failed with the reason.
 - **Recipients at send time.** To and CC are re-read from the customer's contacts right before sending, unless a person edited them on the draft. The addresses used are stored on the draft.
-- **Amount limits per currency.** High-value threshold and auto-send maximum are set per currency and compared in the draft's own currency, never converted. A draft in a currency without a row needs manual approval in every mode. Old single values were moved to a row for the default company's currency.
+- **Amount limits per currency.** High-value threshold and auto-send maximum are set per currency and compared in the draft's own currency, never converted. A draft in a currency without a row needs manual approval in every mode. Minimum outstanding is set per currency too: a customer's total is compared with the row for its own currency, and a currency with no row has no minimum. Old single values (thresholds and minimum) were moved to a row for the default company's currency.
 - **Quiet hours** are 20:00 to 09:00 on a new site; sites that got a zero-length window from the install bug are repaired.
 - **Workflow updates** add only rows the app has never installed on the site; a transition the site removed stays removed.
 - **Permissions.** Install (and a one-time patch) give both Collections roles read access to Customer, Customer Group, Holiday List, Sales Invoice and Contact; Executives can create collection profiles. Later removals on a site are kept.

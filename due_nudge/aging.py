@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import add_days, add_to_date, date_diff, flt, getdate, now_datetime, nowdate
 
-from due_nudge import drafts, guards, instalments, reminders, rules
+from due_nudge import approval, drafts, guards, instalments, reminders, rules
 from due_nudge.constants import CHANNEL_EMAIL, COLLECTIONS_MANAGER
 from due_nudge.settings import get_settings, is_kill_switch_on
 
@@ -238,9 +238,12 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 		entry["result"] = "Skipped: no usable email (collections contact or primary contact)"
 		return
 
-	if flt(settings.minimum_outstanding) and aging.total_outstanding < flt(settings.minimum_outstanding):
+	# The minimum is set per currency; a currency with no row has no minimum.
+	limits = approval.currency_limits(settings, aging.currency)
+	minimum = flt(limits.get("minimum_outstanding")) if limits else 0
+	if minimum and aging.total_outstanding < minimum:
 		counts["skipped_below_minimum"] += 1
-		entry["result"] = "Below minimum outstanding"
+		entry["result"] = f"Below minimum outstanding ({aging.currency} {minimum:,.2f})"
 		return
 
 	# Use the customer's current group; the invoice copy may be out of date.

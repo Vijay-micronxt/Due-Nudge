@@ -152,6 +152,7 @@ Source: `docs/PHASE1_FIXES_PROMPT.md`. Each item was first reproduced with a fai
 once the fix passed. Decisions D-1 to D-6 and the design choices are in `docs/SPEC.md` section 16.
 Full suite after the rework: **191 tests, OK** on the dev site `duenudge.test` (with the ticket data) and on a
 new site `dnci.test`; ruff check and format clean.
+After moving Minimum Outstanding into the currency rows: **195 tests, OK** on `duenudge.test`.
 **Phase 1 is not signed off**: that is for the ticket owner after retest.
 
 | To-Do | Fix | Tests |
@@ -175,7 +176,7 @@ new site `dnci.test`; ruff check and format clean.
 | 15 | Workflow sync adds only rows never installed on the site. | repro 15; `test_install.py` |
 | 17 | StrictUndefined rendering and a trial render at template check; errors go to the run log. | repro 17; `test_drafts.py` |
 | 38 | List action "Reject / Cancel with reason" and `reject_drafts()`. The repro test was changed to call `reject_drafts`: Frappe's built-in bulk workflow action cannot ask for a reason, so it still refuses a rejection without one (with a message pointing to the new action). | repro 38; `test_collection_draft.py` |
-| 40 | Amount limits per currency (table); no row → manual approval; patch moves old values to the default company's currency. | repro 40; `test_approval.py` |
+| 40 | Amount limits per currency (table); no row → manual approval; patch moves old values to the default company's currency. Minimum Outstanding moved into the same rows (follow-up). | repro 40; `test_approval.py`; `test_aging.py` |
 | 41 | GitHub Actions: ruff and the full suite on MariaDB and Redis. | see below |
 | 36 | Not changed (report only), see below. | — |
 
@@ -207,9 +208,6 @@ new site `dnci.test`; ruff check and format clean.
 - **CI (To-Do 41):** the workflow has not run on GitHub from here. Its steps were run by hand on a new site,
   `dnci.test`: `new-site` with ERPNext and Due Nudge, `due_nudge.tests.setup.before_tests`, then the full suite:
   **191 tests, OK**. The same new site also showed quiet hours 20:00 to 09:00 right after install (To-Do 44).
-- **Minimum Outstanding** is still a single amount with no currency (the review named only the high-value
-  threshold and auto-send maximum). On a multi-currency site it compares amounts in different currencies.
-  Proposal: move it into the per-currency rows too.
 - **Existing rules after To-Do 13:** on sites where ERPNext filled a rule's group with the user's default group,
   the patch cannot tell that apart from a group chosen on purpose; only the top group is cleared. Check rules with
   a group on existing sites.

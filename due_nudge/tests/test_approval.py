@@ -114,3 +114,44 @@ class TestCurrencyLimits(DueNudgeTestCase):
 		self.assertFalse(
 			frappe.db.exists("Singles", {"doctype": "Collection Settings", "field": "high_value_threshold"})
 		)
+
+	def _old_minimum(self, value):
+		frappe.db.delete("Singles", {"doctype": "Collection Settings", "field": "minimum_outstanding"})
+		frappe.db.sql(
+			"insert into `tabSingles` (doctype, field, value) values "
+			"('Collection Settings', 'minimum_outstanding', %s)",
+			(value,),
+		)
+
+	def test_patch_moves_old_minimum_to_new_default_currency_row(self):
+		from due_nudge.patches.v1_0 import move_minimum_outstanding_to_currency_rows as patch
+		from due_nudge.tests.utils import get_company
+
+		self._old_minimum("500")
+		patch.execute()
+		currency = frappe.get_cached_value("Company", get_company(), "default_currency")
+		frappe.clear_document_cache("Collection Settings", "Collection Settings")
+		(row,) = frappe.get_single("Collection Settings").currency_limits
+		self.assertEqual(
+			(row.currency, row.minimum_outstanding, row.high_value_threshold), (currency, 500, 0)
+		)
+		self.assertFalse(
+			frappe.db.exists("Singles", {"doctype": "Collection Settings", "field": "minimum_outstanding"})
+		)
+
+	def test_patch_fills_existing_row_and_keeps_its_limits(self):
+		from due_nudge.patches.v1_0 import move_minimum_outstanding_to_currency_rows as patch
+		from due_nudge.tests.utils import set_currency_limit
+
+		set_currency_limit(high_value_threshold=75000)
+		self._old_minimum("500")
+		patch.execute()
+		frappe.clear_document_cache("Collection Settings", "Collection Settings")
+		(row,) = frappe.get_single("Collection Settings").currency_limits
+		self.assertEqual((row.minimum_outstanding, row.high_value_threshold), (500, 75000))
+
+	def test_negative_minimum_in_currency_row_is_rejected(self):
+		doc = frappe.get_single("Collection Settings")
+		doc.set("currency_limits", [])
+		doc.append("currency_limits", {"currency": "INR", "minimum_outstanding": -1})
+		self.assertRaises(frappe.ValidationError, doc.validate)

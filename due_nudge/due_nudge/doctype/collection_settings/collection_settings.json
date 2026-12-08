@@ -16,8 +16,6 @@
   "executives_can_approve",
   "sb_thresholds",
   "currency_limits",
-  "cb_thresholds",
-  "minimum_outstanding",
   "sb_limits",
   "quiet_hours_start",
   "quiet_hours_end",
@@ -89,21 +87,11 @@
    "label": "Thresholds"
   },
   {
-   "description": "Amounts are compared in the draft's own currency. A draft in a currency with no row here needs manual approval in every mode.",
+   "description": "Amounts are compared in the customer's or draft's own currency. A currency with no row here has no minimum outstanding, and its drafts need manual approval in every mode.",
    "fieldname": "currency_limits",
    "fieldtype": "Table",
    "label": "Amount Limits by Currency",
    "options": "Collection Currency Limit"
-  },
-  {
-   "fieldname": "cb_thresholds",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "Skip customers whose total outstanding is below this. 0 = off.",
-   "fieldname": "minimum_outstanding",
-   "fieldtype": "Currency",
-   "label": "Minimum Outstanding"
   },
   {
    "fieldname": "sb_limits",
@@ -223,7 +211,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 10:00:19.996255",
+ "modified": "2026-12-08 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Settings",

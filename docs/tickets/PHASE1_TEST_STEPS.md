@@ -154,6 +154,9 @@ Each item has unit tests; these steps show the same in the browser.
   Collections → Collection Profile opens its profile.
 - **Amount limits per currency (To-Do 40):** Collection Settings → Amount Limits by Currency: add INR with a High
   Value Threshold of 40,000. The next C1 draft shows "above the high-value threshold" in Approval Reasons.
+- **Minimum outstanding per currency:** on the INR row set Minimum Outstanding above C1's total and run the scan:
+  the run log shows C1 as "Below minimum outstanding (INR …)". Customers in a currency without a row are not
+  skipped for their amount. Set it back to 0 afterwards.
 - **Quiet hours on a new site (To-Do 44):** after `install-app due_nudge` on a fresh site, Collection Settings shows
   quiet hours 20:00 to 09:00.
 - **Workflow changes stay (To-Do 15):** remove the Executive's Approve transition from the "Collection Draft Approval"

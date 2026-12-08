@@ -10,3 +10,4 @@ due_nudge.patches.v1_0.rename_rule_group_field
 due_nudge.patches.v1_0.fix_zero_length_quiet_hours
 due_nudge.patches.v1_0.grant_collections_read_permissions
 due_nudge.patches.v1_0.move_amount_limits_to_currency_rows
+due_nudge.patches.v1_0.move_minimum_outstanding_to_currency_rows
