@@ -1,9 +1,8 @@
 # Copyright (c) 2026, MicroNXT and contributors
 # For license information, please see license.txt
 
-# import frappe
 from frappe.model.document import Document
 
 
 class CollectionRun(Document):
-	pass
+	"""Log of one aging scan. Created by due_nudge.aging.run_scan."""

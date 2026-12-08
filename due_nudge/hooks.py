@@ -5,10 +5,30 @@ app_description = "AR collections automation for ERPNext"
 app_email = ""
 app_license = "custom"
 
+# Due Nudge configuration
+# ------------------------
+
+after_install = "due_nudge.setup.install.after_install"
+after_migrate = "due_nudge.setup.install.after_migrate"
+
+before_tests = "due_nudge.tests.setup.before_tests"
+
+doctype_js = {"Customer": "public/js/customer.js"}
+
+scheduler_events = {
+	"daily": [
+		"due_nudge.aging.scheduled_scan",
+	],
+	"hourly": [
+		"due_nudge.sending.process_send_queue",
+		"due_nudge.drafts.expire_stale_drafts",
+	],
+}
+
 # Apps
 # ------------------
 
-# required_apps = []
+required_apps = ["erpnext"]
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -263,4 +283,3 @@ app_license = "custom"
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-
