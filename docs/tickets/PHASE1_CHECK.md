@@ -134,6 +134,9 @@ Full suite: **115 tests, all pass**. Decisions are recorded in `docs/SPEC.md` se
 
 ### Still open
 
+- **TC-027 performance (P2): deferred** at the owner's request. The test site has 596 of the 5,000 bulk
+  invoices; `ticket_data.create_bulk` resumes from there when the run is picked up again.
+
 - TC-018 resolved: the owner moved C7's invoice to D+5 in section 7, so TC-010 and TC-018 hold with the
   section 5 matching rule.
 
