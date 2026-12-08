@@ -3,6 +3,8 @@
 
 import frappe
 from frappe import _
+from frappe.utils import flt
+from frappe.utils.nestedset import get_descendants_of
 
 from due_nudge.constants import APPROVED, DRAFT, FAILED, PENDING_APPROVAL
 
@@ -40,6 +42,13 @@ def get_columns():
 			"options": "Company",
 			"width": 140,
 		},
+		{
+			"fieldname": "customer_group",
+			"label": _("Customer Group"),
+			"fieldtype": "Link",
+			"options": "Customer Group",
+			"width": 130,
+		},
 		{"fieldname": "stage", "label": _("Stage"), "fieldtype": "Data", "width": 110},
 		{"fieldname": "invoice_count", "label": _("Invoices"), "fieldtype": "Int", "width": 80},
 		{"fieldname": "max_days_overdue", "label": _("Max Days Overdue"), "fieldtype": "Int", "width": 120},
@@ -73,15 +82,26 @@ def get_data(filters):
 	for key in ("company", "customer", "stage"):
 		if filters.get(key):
 			conditions[key] = filters[key]
+	if filters.get("customer_group"):
+		conditions["customer_group"] = ["in", group_and_descendants(filters.customer_group)]
+	amount = []
+	if flt(filters.get("min_amount")):
+		amount.append(["total_outstanding", ">=", flt(filters.min_amount)])
+	if flt(filters.get("max_amount")):
+		amount.append(["total_outstanding", "<=", flt(filters.max_amount)])
 
 	rows = frappe.get_list(
 		"Collection Draft",
-		filters=conditions,
+		filters=[
+			["Collection Draft", k, *(v if isinstance(v, list) else ["=", v])] for k, v in conditions.items()
+		]
+		+ [["Collection Draft", *a] for a in amount],
 		fields=[
 			"name",
 			"status",
 			"customer",
 			"customer_name",
+			"customer_group",
 			"company",
 			"stage",
 			"max_days_overdue",
@@ -109,3 +129,7 @@ def get_data(filters):
 		r["invoice_count"] = counts.get(r.name, 0)
 		r["approval_reasons"] = (r.get("approval_reasons") or "").replace("\n", "; ")
 	return rows
+
+
+def group_and_descendants(customer_group: str) -> list[str]:
+	return [customer_group, *get_descendants_of("Customer Group", customer_group, ignore_permissions=True)]
