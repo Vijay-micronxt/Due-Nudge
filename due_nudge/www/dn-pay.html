@@ -2,6 +2,13 @@
 
 {% block page_content %}
 <div class="dn-pay" style="max-width: 640px; margin: 2rem auto;">
+{% if pay.result == "paid" %}
+	<div class="alert alert-success">{{ _("Thank you, your payment was received. It may take a few minutes to show below.") }}</div>
+{% elif pay.result == "pending" %}
+	<div class="alert alert-info">{{ _("Your payment is being processed. We will update this page once the payment gateway confirms it.") }}</div>
+{% elif pay.result == "failed" %}
+	<div class="alert alert-warning">{{ _("The payment was not completed. You can try again below.") }}</div>
+{% endif %}
 {% if not pay.valid %}
 	<h3>{{ _("This payment page is not available") }}</h3>
 	<p>{% if pay.expired %}{{ _("This page has expired.") }}{% else %}{{ _("The link is not valid.") }}{% endif %}
@@ -13,7 +20,7 @@
 		<thead><tr><th>{{ _("Invoice") }}</th><th class="text-right">{{ _("Due now") }}</th><th></th></tr></thead>
 		<tbody>
 		{% for row in pay.rows %}
-			<tr>
+			<tr{% if row.selected %} class="table-active"{% endif %}>
 				<td>{{ row.invoice }}</td>
 				<td class="text-right">{{ row.due_formatted }}</td>
 				<td>

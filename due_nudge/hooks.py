@@ -29,6 +29,7 @@ scheduler_events = {
 		"due_nudge.whatsapp_sending.reconcile_whatsapp_status",
 		"due_nudge.drafts.expire_stale_drafts",
 		"due_nudge.settlement.process_thank_yous",
+		"due_nudge.gateways.reconcile",
 	],
 	"daily": [
 		"due_nudge.payments.expire_links",

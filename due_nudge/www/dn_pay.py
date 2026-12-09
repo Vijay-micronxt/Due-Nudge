@@ -11,7 +11,8 @@ sitemap = 0
 def get_context(context):
 	context.no_cache = 1
 	context.show_sidebar = False
-	context.pay = payments.page_context(frappe.form_dict.get("t"))
+	form = frappe.form_dict
+	context.pay = payments.page_context(form.get("t"), result=form.get("r"), invoice=form.get("i"))
 	context.title = frappe._("Pay your invoices")
 	# Never let a search engine or a shared proxy keep this page.
 	context.metatags = {"robots": "noindex, nofollow"}

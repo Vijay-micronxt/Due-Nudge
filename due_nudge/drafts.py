@@ -176,7 +176,7 @@ def build_context(
 	if pay_links is None:
 		from due_nudge.settings import get_settings
 
-		pay_links = payments.links_enabled(get_settings())
+		pay_links = payments.links_enabled(get_settings(), aging.company)
 
 	def esc(v):
 		return escape_html(v) if (html and isinstance(v, str)) else v
