@@ -230,3 +230,28 @@ From the external review (`docs/PHASE1_FIXES_PROMPT.md`), agreed with the owner.
 - **Workflow updates** add only rows the app has never installed on the site; a transition the site removed stays removed.
 - **Permissions.** Install (and a one-time patch) give both Collections roles read access to Customer, Customer Group, Holiday List, Sales Invoice and Contact; Executives can create collection profiles. Later removals on a site are kept.
 - **Jobs.** The daily scan runs in the long queue and commits per customer. The hourly send job handles at most 200 drafts or 4 minutes per run. A send locks the customer, so two sends cannot both pass the daily cap.
+
+## 17. Decisions recorded in Phase 2
+
+Agreed with the owner before and during Phase 2 (WhatsApp via Whats91).
+
+- **Channel per rule.** A rule's channel is Email, WhatsApp, or "WhatsApp, else Email". The channel is chosen per customer when the draft is made: WhatsApp needs the channel on and not paused, no WhatsApp do-not-contact, no opt-out, an opt-in while "Require WhatsApp Opt-in" is on (default on), a valid number, and no profile preference for email. Otherwise email, where the rule allows it. New rules default to "WhatsApp, else Email" in the form once WhatsApp is enabled; the DocType default stays Email so existing rules do not change.
+- **One reminder per instalment per stage across channels.** The reminder dedupe key no longer contains the channel (a patch rewrote old keys). If WhatsApp becomes impossible between drafting and sending (opt-out, number removed), that draft is cancelled and its reminder released, so the next scan makes an email draft for the same stage.
+- **One daily cap** per customer across channels. Delivered and Read count as sent. Manual replies inside the 24-hour window are logged but not counted.
+- **Numbers.** Collections contact, then primary contact (Mobile No, else a phone row marked primary mobile), then the Customer's mobile. Stored as digits with country code (91XXXXXXXXXX). Indian mobiles must be 10 digits starting 6 to 9. Re-read at send time unless a person edited the number on the draft; locked after approval.
+- **Consent.** Stored on the profile: Unknown, Opted in (source required), Opted out; who and when are stamped. A bulk "Mark WhatsApp Opt-in" list action exists; it never overrides an opt-out. STOP-type keywords (whole message, any case) opt out and set WhatsApp do-not-contact; START-type keywords opt back in, but never lift a do-not-contact set by a person.
+- **Message content.** Templates only for reminders; values come from ERPNext via code (customer name, invoice count, totals, dates, company). Long invoice lists go in the statement PDF, never in the message.
+- **Statement PDF.** Built with Frappe's PDF tools from the draft's refreshed lines, saved as a private File on the draft and uploaded to Whats91 as the template's document header (multipart). No public URL is created.
+- **Statuses.** Drafts gain Delivered and Read. Reports only move forward (Sent < Delivered < Read); Failed is accepted until Read; a late Delivered/Read after Failed restores it. Delivered and Read drafts are records, like Sent.
+- **Provider outcomes.** Accepted → Sent. Queued or timeout → Sending; the hourly check looks the message up (by id, else by number and template) and never re-sends; unknown after 6 hours → Failed with a note to check Whats91 before retrying. Rate limit or 5xx before sending → stays Approved. Account problems (balance, billing) → WhatsApp paused for everyone with the reason and Managers notified; email is unaffected.
+- **Dry run.** With Dry Run on, or the provider set to Dry Run, nothing reaches Whats91; the payload, PDF and a "Dry Run" log row are stored. A site-config `due_nudge_whatsapp_test_number` sends every real WhatsApp message to a tester's phone.
+- **Webhook.** `/api/method/due_nudge.webhooks.whats91`, guest POST, verified before reading (shared header token and/or HMAC-SHA256 body signature; fails closed), 401 on failure with nothing stored. Events are applied idempotently.
+- **Collection Message Log** holds every outgoing (email and WhatsApp) and incoming message with provider ids, statuses, timestamps, request and response.
+
+### Whats91 compared with the spec (open with Whats91)
+
+- No sandbox: tests use a fake provider; the live check uses the test-number override.
+- No idempotency key on send: a timeout is resolved by looking the message up, not by re-sending.
+- Wallet balance: no balance endpoint and no documented "empty wallet" error code yet. Account refusals are recognised by error code or by words such as balance, wallet, billing, subscription, recharge. The low-balance alert (AC-2.19) waits for a balance endpoint.
+- Webhook signature header name and format, the full event list and whether Webhooks v2 is in the plan are to be confirmed; both a header token and an HMAC signature are supported.
+

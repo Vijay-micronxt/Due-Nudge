@@ -34,6 +34,7 @@
 			<li><a href="#dn-setup">Setup (Collections Manager)</a></li>
 			<li><a href="#dn-run">Reading a Collection Run</a></li>
 			<li><a href="#dn-faq">Common questions</a></li>
+			<li><a href="#dn-whatsapp">WhatsApp</a></li>
 		</ol>
 	</div>
 
@@ -124,6 +125,8 @@
 			server has taken it, or <i>Failed</i> with the reason (for example a rejected address or an unsubscribed recipient).</td></tr>
 		<tr><td>Sent</td><td>Accepted by the mail server, or logged only if <i>Dry Run</i> is ticked on the draft. A sent draft is
 			kept as a record: nobody can change or delete it.</td></tr>
+		<tr><td>Delivered / Read</td><td>WhatsApp only: the message reached the phone, or the customer opened it.
+			Like <i>Sent</i>, these are records and cannot be changed.</td></tr>
 		<tr><td>Failed</td><td>Could not be sent; see <i>Error</i>. A Collections Manager can <b>Retry</b> or <b>Cancel</b>.</td></tr>
 		<tr><td>Cancelled</td><td>Rejected or cancelled by a person (with a reason), or cancelled because the invoices were paid
 			or the customer must not be contacted.</td></tr>
@@ -191,4 +194,28 @@
 	<p>No. Balances are checked right before sending; a fully paid draft is cancelled with the reason.</p>
 	<h3>I made a mistake in an approved draft.</h3>
 	<p>Use <b>Cancel</b> with a reason. The next scan makes a new draft for the same step if the invoice is still open.</p>
+
+	<h2 id="dn-whatsapp">9. WhatsApp</h2>
+	<p>A rule&rsquo;s <b>Channel</b> is <i>Email</i>, <i>WhatsApp</i> or <i>WhatsApp, else Email</i>. With the last one a customer
+		gets WhatsApp when all of these hold, and email otherwise:</p>
+	<ul>
+		<li>WhatsApp is switched on in Collection Settings and not paused;</li>
+		<li>the customer is not marked do-not-contact for WhatsApp and has not opted out;</li>
+		<li>an opt-in is recorded on the profile (while <i>Require WhatsApp Opt-in</i> is ticked);</li>
+		<li>a valid mobile number is found: collections contact, then primary contact, then the customer record;</li>
+		<li>the profile does not say the customer prefers email.</li>
+	</ul>
+	<p>Each instalment gets one reminder per step, on one channel. The daily limit counts email and WhatsApp together.</p>
+	<p><b>Recording opt-ins.</b> On the profile, set <i>WhatsApp Consent</i> to <i>Opted in</i> and choose where it came
+		from. For many customers at once, tick them in the Customer list and use <b>Actions &gt; Mark WhatsApp Opt-in</b>.
+		A customer who sends STOP is opted out automatically; START opts them back in (unless a person set do-not-contact).</p>
+	<p><b>The message.</b> WhatsApp reminders use templates approved by Meta, so the text cannot be edited on the draft;
+		only the number can. The values (name, number of invoices, total) come from ERPNext, and a PDF statement listing
+		the invoices is attached when the rule asks for it.</p>
+	<p><b>At send time</b> the same checks as email apply. If the customer opted out or no longer has a valid number, the
+		draft is cancelled and the next scan sends the reminder by email where the rule allows.</p>
+	<p><b>Replies.</b> Customer messages appear in <b>Collection Message Log</b> with <i>Needs Review</i> ticked. Within 24
+		hours of the customer&rsquo;s last message you can answer with <b>Reply on WhatsApp</b>; after that only templates can be sent.</p>
+	<p><b>WhatsApp paused?</b> Due Nudge pauses WhatsApp for everyone when the provider refuses sends for the account (for
+		example an empty wallet) and tells the Collections Managers. Fix the account, then untick <i>WhatsApp Paused</i>.</p>
 </div>

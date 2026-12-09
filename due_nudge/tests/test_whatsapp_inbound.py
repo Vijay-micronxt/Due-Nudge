@@ -82,8 +82,8 @@ class TestInbound(InboundCase):
 		self.assertEqual(len(inbound_logs()), 1)
 
 	def test_unknown_number(self):
-		self.receive(inbound_event(phone="919000000001"))
-		logs = inbound_logs("919000000001")
+		self.receive(inbound_event(phone="917000000099"))
+		logs = inbound_logs("917000000099")
 		self.assertFalse(logs[0].customer)
 		self.assertIn("No customer", logs[0].review_note)
 
