@@ -48,8 +48,16 @@ class CollectionSettings(Document):
 			self.whatsapp_paused_on = None
 
 	def validate_payments(self):
-		if self.payment_links_enabled and not self.payment_gateway_account:
-			frappe.throw(_("Choose a Payment Gateway Account to turn on payment links."))
+		if (
+			self.payment_links_enabled
+			and not self.payment_gateway_account
+			and not frappe.db.exists("Collection Payment Gateway", {"enabled": 1})
+		):
+			frappe.throw(
+				_(
+					"Choose a Payment Gateway Account, or set up a Collection Payment Gateway for a company, to turn on payment links."
+				)
+			)
 		if (self.payment_link_expiry_days or 0) < 1:
 			self.payment_link_expiry_days = 7
 		if not self.thank_you_enabled:

@@ -95,3 +95,33 @@ the worker a few seconds and reload the draft.
 3. Expect: the Payment Request is Paid and ERPNext makes the Payment Entry; the Collection Payment Link becomes Paid;
    open drafts of PL4 expire; no further reminder.
 4. Tick Dry Run again when done. Record screenshots for the ticket.
+
+## E. Direct gateways: Razorpay, Paytm, Mswipe (sandbox only)
+
+Test site only, with **sandbox / test** credentials. Enter credentials in the form, never in chat, tickets or git.
+
+0. Collection Payment Gateway > New: Company, Gateway, **Sandbox** ticked, Receiving Account (a Bank or Cash ledger
+   of that company, INR for Paytm and Mswipe), Mode of Payment, credentials, **Enabled**. Save; the form lists the
+   addresses to give the gateway. The site must be reachable from the internet for returns and webhooks (the hourly
+   check works without that: `bench --site <site> execute due_nudge.gateways.reconcile`).
+   Collection Settings: Payment Links Enabled; for a dry-run site tick **Make Links in Dry Run**.
+
+- **GW-TC-01 Razorpay link.** Send a one-invoice reminder. The Collection Payment Link has Gateway Razorpay and a
+  `plink_...` reference; the message links to `rzp.io/...`; the Razorpay dashboard shows the link with the amount,
+  expiry, and SMS/email off. Integration Request (service Razorpay) shows the call without the key secret.
+- **GW-TC-02 Razorpay payment.** Pay with a test card. The browser returns to the pay page with "Thank you".
+  The link is Paid with the Payment Entry and `pay_...` id; the Payment Request is Paid; the invoice is paid; open
+  drafts expire. With the webhook set, a second delivery does not make a second Payment Entry.
+- **GW-TC-03 Razorpay cancel.** Make a part payment at the bank on an invoice with an active link. The link is
+  Cancelled and the Razorpay dashboard shows it cancelled; opening the old link refuses payment.
+- **GW-TC-04 Paytm.** Send a reminder: the message links to the pay page (`/dn-pay?t=...&i=...`), nothing is
+  created at Paytm yet. Click Pay now: Paytm's staging checkout opens for the invoice amount. Pay with Paytm's test
+  instrument: back on the pay page with "Thank you"; link Paid, Payment Entry with the Paytm TXNID.
+- **GW-TC-05 Mswipe.** Customer with a mobile number. Send a reminder: the message has Mswipe's link. Pay in UAT:
+  back on the pay page; link Paid, Payment Entry with the IPG id. A customer without a mobile number gets the
+  reminder without a link ("Mswipe needs the customer's mobile number" on the draft).
+- **GW-TC-06 Late payment.** Close a link (pay the invoice at the bank), then pay the old Mswipe link anyway (or a
+  Paytm checkout opened earlier). The hourly check posts the money as a Payment Entry with the excess unallocated,
+  comments on the Customer and writes an Error Log "check payment on PL-...".
+- **GW-TC-07 Forged notices.** A Razorpay webhook with a wrong signature gets 401 and records nothing; a Paytm return
+  with a bad checksum or an Mswipe return for an unpaid TransID records nothing.

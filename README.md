@@ -51,13 +51,21 @@ which a standard bench already has.
 4. Email: links appear in the invoice table and in `{{ payment_link }}`. WhatsApp: map **Payment Link** to a
    template placeholder on the rule.
 
+Direct gateways (Razorpay Payment Links, Paytm, Mswipe Pay-by-Link): add a **Collection Payment Gateway** for each
+company instead of steps 1-2 (no payments app needed). Choose the gateway, keep **Sandbox** on with test credentials
+on a test site, choose the Receiving Account, and give the gateway the addresses listed on the form (for Razorpay add
+a webhook for `payment_link.paid` with a webhook secret). Credentials are password fields; never put them in git.
+Payments are confirmed with the gateway server to server, posted as ERPNext Payment Entries, and checked hourly; see
+SPEC section 19.
+
 Payments (Payment Entry, Journal Entry, credit note) stop reminders at once; see SPEC section 18.
 A thank-you after payment can be turned on in Collection Settings (off by default).
 
 ## Tutorial
 
 Collections staff can open **Due Nudge Tutorial** (`/app/due-nudge-tutorial`), also linked from Collection
-Settings, every Collection Draft and the Approval Queue. It explains the safety switches (with their live
+Settings, every Collection Draft and the Approval Queue. It starts with a setup guide in the order to follow
+(with a live checklist of what is already set up), then explains the safety switches (with their live
 values), the daily approval flow, send-time checks, draft statuses, setup and common questions.
 
 ## Running tests

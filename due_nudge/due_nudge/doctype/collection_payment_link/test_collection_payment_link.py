@@ -18,4 +18,6 @@ class TestCollectionPaymentLink(DueNudgeTestCase):
 			if perm.role in ("Collections Manager", "Collections Executive"):
 				self.assertTrue(perm.read)
 				self.assertFalse(perm.create or perm.write or perm.delete)
-		self.assertTrue(all(f.read_only for f in meta.fields if f.fieldtype not in ("Column Break",)))
+		self.assertTrue(
+			all(f.read_only for f in meta.fields if f.fieldtype not in ("Column Break", "Section Break"))
+		)

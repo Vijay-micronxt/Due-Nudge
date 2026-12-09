@@ -1,0 +1,224 @@
+{
+ "actions": [],
+ "autoname": "field:company",
+ "creation": "2026-12-09 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "enabled",
+  "gateway",
+  "sandbox",
+  "cb1",
+  "payment_account",
+  "mode_of_payment",
+  "sb_razorpay",
+  "razorpay_key_id",
+  "razorpay_key_secret",
+  "razorpay_webhook_secret",
+  "sb_paytm",
+  "paytm_merchant_id",
+  "paytm_merchant_key",
+  "paytm_website",
+  "sb_mswipe",
+  "mswipe_base_url",
+  "mswipe_cust_code",
+  "mswipe_user_id",
+  "mswipe_client_id",
+  "mswipe_password",
+  "sb_urls",
+  "callback_urls"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "gateway",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Gateway",
+   "options": "Razorpay\nPaytm\nMswipe",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "description": "Paytm: staging host. Mswipe: UAT base URL. Razorpay: use test keys (rzp_test_...).",
+   "fieldname": "sandbox",
+   "fieldtype": "Check",
+   "label": "Sandbox / test mode"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Bank or clearing account the gateway pays into. The Payment Entry is posted here.",
+   "fieldname": "payment_account",
+   "fieldtype": "Link",
+   "label": "Receiving Account",
+   "options": "Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Mode of Payment",
+   "options": "Mode of Payment"
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Razorpay\"",
+   "fieldname": "sb_razorpay",
+   "fieldtype": "Section Break",
+   "label": "Razorpay"
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Razorpay\"",
+   "fieldname": "razorpay_key_id",
+   "fieldtype": "Data",
+   "label": "Key ID",
+   "mandatory_depends_on": "eval:doc.gateway==\"Razorpay\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Razorpay\"",
+   "fieldname": "razorpay_key_secret",
+   "fieldtype": "Password",
+   "label": "Key Secret",
+   "mandatory_depends_on": "eval:doc.gateway==\"Razorpay\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Razorpay\"",
+   "description": "Optional. Set it when you add the webhook (event payment_link.paid) in the Razorpay dashboard.",
+   "fieldname": "razorpay_webhook_secret",
+   "fieldtype": "Password",
+   "label": "Webhook Secret"
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Paytm\"",
+   "fieldname": "sb_paytm",
+   "fieldtype": "Section Break",
+   "label": "Paytm"
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Paytm\"",
+   "fieldname": "paytm_merchant_id",
+   "fieldtype": "Data",
+   "label": "Merchant ID (MID)",
+   "mandatory_depends_on": "eval:doc.gateway==\"Paytm\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Paytm\"",
+   "fieldname": "paytm_merchant_key",
+   "fieldtype": "Password",
+   "label": "Merchant Key",
+   "mandatory_depends_on": "eval:doc.gateway==\"Paytm\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Paytm\"",
+   "description": "WEBSTAGING in sandbox; the value from the Paytm dashboard in production.",
+   "fieldname": "paytm_website",
+   "fieldtype": "Data",
+   "label": "Website",
+   "mandatory_depends_on": "eval:doc.gateway==\"Paytm\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Mswipe\"",
+   "fieldname": "sb_mswipe",
+   "fieldtype": "Section Break",
+   "label": "Mswipe"
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Mswipe\"",
+   "description": "The Pay-by-Link API base URL Mswipe gave you (UAT or live).",
+   "fieldname": "mswipe_base_url",
+   "fieldtype": "Data",
+   "label": "Base URL",
+   "mandatory_depends_on": "eval:doc.gateway==\"Mswipe\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Mswipe\"",
+   "fieldname": "mswipe_cust_code",
+   "fieldtype": "Data",
+   "label": "Cust Code",
+   "mandatory_depends_on": "eval:doc.gateway==\"Mswipe\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Mswipe\"",
+   "fieldname": "mswipe_user_id",
+   "fieldtype": "Data",
+   "label": "User ID",
+   "mandatory_depends_on": "eval:doc.gateway==\"Mswipe\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Mswipe\"",
+   "fieldname": "mswipe_client_id",
+   "fieldtype": "Data",
+   "label": "Client ID",
+   "mandatory_depends_on": "eval:doc.gateway==\"Mswipe\""
+  },
+  {
+   "depends_on": "eval:doc.gateway==\"Mswipe\"",
+   "fieldname": "mswipe_password",
+   "fieldtype": "Password",
+   "label": "Password",
+   "mandatory_depends_on": "eval:doc.gateway==\"Mswipe\""
+  },
+  {
+   "fieldname": "sb_urls",
+   "fieldtype": "Section Break",
+   "label": "Addresses to give the gateway"
+  },
+  {
+   "fieldname": "callback_urls",
+   "fieldtype": "HTML",
+   "label": "Callback URLs"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-09 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Collection Payment Gateway",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Collections Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "company",
+ "track_changes": 1
+}
