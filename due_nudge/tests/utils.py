@@ -338,3 +338,56 @@ def approve(draft_name: str):
 
 	doc = frappe.get_doc("Collection Draft", draft_name)
 	return apply_workflow(doc, "Approve")
+
+
+WA_TEMPLATE = "_dn_payment_reminder"
+WA_BODY = "Dear {{1}}, {{2}} invoice(s) totalling {{3}} are overdue. Please pay at the earliest. - {{4}}"
+WA_MAPPING = ["Customer Name", "Invoice Count", "Total Outstanding", "Company"]
+
+
+def make_whatsapp_template(
+	name: str = WA_TEMPLATE, body: str = WA_BODY, header: str = "None", status: str = "APPROVED", **kw
+) -> str:
+	if frappe.db.exists("Collection WhatsApp Template", name):
+		frappe.delete_doc("Collection WhatsApp Template", name, force=True, ignore_permissions=True)
+	frappe.get_doc(
+		{
+			"doctype": "Collection WhatsApp Template",
+			"template_name": name,
+			"language": "en",
+			"category": "UTILITY",
+			"status": status,
+			"header_format": header,
+			"body_text": body,
+			**kw,
+		}
+	).insert(ignore_permissions=True)
+	return name
+
+
+def make_whatsapp_rule(
+	stage: str,
+	offset: int,
+	group: str | None = None,
+	channel: str = "WhatsApp, else Email",
+	template: str | None = None,
+	mapping: list[str] | None = None,
+	**kw,
+) -> str:
+	template = template or (
+		WA_TEMPLATE
+		if frappe.db.exists("Collection WhatsApp Template", WA_TEMPLATE)
+		else make_whatsapp_template()
+	)
+	return make_rule(
+		stage,
+		offset,
+		group,
+		channel=channel,
+		email_template=kw.pop("email_template", None if channel == "WhatsApp" else DEFAULT_EMAIL_TEMPLATE),
+		whatsapp_template=template,
+		whatsapp_variables=[
+			{"position": i, "source": source} for i, source in enumerate(mapping or WA_MAPPING, start=1)
+		],
+		**kw,
+	)

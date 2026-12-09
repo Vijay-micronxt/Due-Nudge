@@ -15,6 +15,11 @@
   "channel",
   "email_template",
   "priority",
+  "sb_whatsapp",
+  "whatsapp_template",
+  "attach_statement",
+  "cb_whatsapp",
+  "whatsapp_variables",
   "sb_approval",
   "approval_mode",
   "cb2",
@@ -60,18 +65,20 @@
   },
   {
    "default": "Email",
+   "description": "WhatsApp, else Email: WhatsApp when the customer has a valid number and WhatsApp is allowed for them, otherwise email.",
    "fieldname": "channel",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Channel",
-   "options": "Email",
+   "options": "Email\nWhatsApp\nWhatsApp, else Email",
    "reqd": 1
   },
   {
+   "depends_on": "eval:doc.channel!='WhatsApp'",
    "fieldname": "email_template",
    "fieldtype": "Link",
    "label": "Email Template",
-   "mandatory_depends_on": "eval:doc.channel=='Email'",
+   "mandatory_depends_on": "eval:doc.channel!='WhatsApp'",
    "options": "Email Template"
   },
   {
@@ -80,6 +87,36 @@
    "fieldname": "priority",
    "fieldtype": "Int",
    "label": "Priority"
+  },
+  {
+   "depends_on": "eval:doc.channel!='Email'",
+   "fieldname": "sb_whatsapp",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp Template"
+  },
+  {
+   "fieldname": "whatsapp_template",
+   "fieldtype": "Link",
+   "label": "WhatsApp Template",
+   "mandatory_depends_on": "eval:doc.channel!='Email'",
+   "options": "Collection WhatsApp Template"
+  },
+  {
+   "description": "Send a PDF statement of the invoices as the template's document header. Needs a template with a Document header.",
+   "fieldname": "attach_statement",
+   "fieldtype": "Check",
+   "label": "Attach Statement PDF"
+  },
+  {
+   "fieldname": "cb_whatsapp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Every {{n}} in the template body needs a value. Values always come from ERPNext data.",
+   "fieldname": "whatsapp_variables",
+   "fieldtype": "Table",
+   "label": "Placeholder Values",
+   "options": "Collection WhatsApp Variable"
   },
   {
    "fieldname": "sb_approval",
@@ -107,7 +144,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 09:56:23.421799",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Rule",

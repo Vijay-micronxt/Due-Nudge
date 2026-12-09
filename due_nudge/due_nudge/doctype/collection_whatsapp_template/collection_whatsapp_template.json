@@ -1,0 +1,190 @@
+{
+ "actions": [],
+ "autoname": "field:template_name",
+ "creation": "2026-12-09 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "template_name",
+  "language",
+  "category",
+  "status",
+  "cb1",
+  "header_format",
+  "body_parameter_count",
+  "header_parameter_count",
+  "button_parameter_count",
+  "sb_body",
+  "header_text",
+  "body_text",
+  "button_urls",
+  "sb_provider",
+  "synced_from_provider",
+  "last_synced_on",
+  "provider_template_id",
+  "cb2",
+  "components_json"
+ ],
+ "fields": [
+  {
+   "description": "Exactly as approved by Meta (lowercase, underscores).",
+   "fieldname": "template_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Template Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Language"
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Category",
+   "options": "\nUTILITY\nMARKETING\nAUTHENTICATION"
+  },
+  {
+   "description": "Meta's review status. Only APPROVED templates can be used by a rule.",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "\nAPPROVED\nPENDING\nREJECTED\nPAUSED\nDISABLED\nDRAFT"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "None",
+   "fieldname": "header_format",
+   "fieldtype": "Select",
+   "label": "Header",
+   "options": "None\nText\nImage\nVideo\nDocument"
+  },
+  {
+   "fieldname": "body_parameter_count",
+   "fieldtype": "Int",
+   "label": "Body Placeholders",
+   "read_only": 1
+  },
+  {
+   "fieldname": "header_parameter_count",
+   "fieldtype": "Int",
+   "label": "Header Placeholders",
+   "read_only": 1
+  },
+  {
+   "fieldname": "button_parameter_count",
+   "fieldtype": "Int",
+   "label": "Button Placeholders",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_body",
+   "fieldtype": "Section Break",
+   "label": "Content"
+  },
+  {
+   "depends_on": "eval:doc.header_format=='Text'",
+   "fieldname": "header_text",
+   "fieldtype": "Data",
+   "label": "Header Text"
+  },
+  {
+   "description": "With placeholders {{1}}, {{2}}, ... Filled from Whats91 when synced.",
+   "fieldname": "body_text",
+   "fieldtype": "Long Text",
+   "label": "Body Text",
+   "reqd": 1
+  },
+  {
+   "fieldname": "button_urls",
+   "fieldtype": "Small Text",
+   "label": "Button URLs",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sb_provider",
+   "fieldtype": "Section Break",
+   "label": "Provider"
+  },
+  {
+   "fieldname": "synced_from_provider",
+   "fieldtype": "Check",
+   "label": "Synced from Provider",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_synced_on",
+   "fieldtype": "Datetime",
+   "label": "Last Synced On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "provider_template_id",
+   "fieldtype": "Data",
+   "label": "Provider Template ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "components_json",
+   "fieldtype": "Code",
+   "label": "Components (from provider)",
+   "options": "JSON",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-09 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Collection WhatsApp Template",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Manager",
+   "write": 1
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Collections Executive"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "template_name",
+ "track_changes": 1
+}
