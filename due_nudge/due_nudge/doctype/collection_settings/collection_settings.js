@@ -62,6 +62,34 @@ frappe.ui.form.on("Collection Settings", {
 			);
 		}
 		if (is_manager) {
+			frm.add_custom_button(__("Create Starter Rules"), () =>
+				frappe.confirm(
+					__(
+						"Create the usual reminder steps for all customers, by email with the template Due Nudge - Payment Reminder: Pre-due (-3 days), Due today (0), Overdue 7, Overdue 15 and Final notice (30)? Steps you already have are left alone, and you can edit or disable any rule afterwards."
+					),
+					() =>
+						frappe
+							.call({ method: "due_nudge.rules.create_starter_rules", type: "POST" })
+							.then(({ message: r }) => {
+								const parts = [];
+								if (r.created.length)
+									parts.push(__("Created {0} rule(s).", [r.created.length]));
+								if (r.skipped.length)
+									parts.push(
+										__("Already set up, left alone: {0}.", [r.skipped.join(", ")])
+									);
+								frappe.msgprint({
+									title: __("Starter rules"),
+									message: parts.join(" "),
+									indicator: r.created.length ? "green" : "blue",
+									primary_action: {
+										label: __("Open Collection Rules"),
+										action: () => frappe.set_route("List", "Collection Rule"),
+									},
+								});
+							})
+				)
+			);
 			frm.add_custom_button(__("Run Scan Now"), () => {
 				if (frm.is_dirty()) {
 					frappe.msgprint(__("Save the settings first."));

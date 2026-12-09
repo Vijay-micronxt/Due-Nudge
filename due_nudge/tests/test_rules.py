@@ -1,7 +1,7 @@
 import frappe
 
 from due_nudge import rules
-from due_nudge.tests.utils import DueNudgeTestCase, ensure_customer_group
+from due_nudge.tests.utils import DueNudgeTestCase, ensure_customer_group, make_exec_user, make_rule
 
 
 def R(name, offset, group=None, priority=0, threshold=0):
@@ -89,3 +89,50 @@ class TestRuleMatching(DueNudgeTestCase):
 		self.assertEqual(lineage[:2], [child, parent])
 		self.assertIn("All Customer Groups", lineage)
 		self.assertEqual(rules.group_lineage(None), [])
+
+
+class TestStarterRules(DueNudgeTestCase):
+	def test_creates_the_usual_steps_once(self):
+		result = rules.create_starter_rules()
+		self.assertEqual(len(result["created"]), 5)
+		made = frappe.get_all(
+			"Collection Rule",
+			fields=["stage_name", "days_offset", "channel", "email_template", "enabled", "applies_to_group"],
+			order_by="days_offset",
+		)
+		self.assertEqual([(r.stage_name, r.days_offset) for r in made], list(rules.STARTER_RULES))
+		for r in made:
+			self.assertEqual(
+				(r.channel, r.email_template, r.enabled), ("Email", "Due Nudge - Payment Reminder", 1)
+			)
+			self.assertFalse(r.applies_to_group)
+		self.assertEqual(len(rules.get_enabled_rules()), 5)
+
+		again = rules.create_starter_rules()  # pressed twice: nothing new
+		self.assertEqual(again["created"], [])
+		self.assertEqual(len(again["skipped"]), 5)
+		self.assertEqual(frappe.db.count("Collection Rule"), 5)
+
+	def test_existing_steps_are_left_alone(self):
+		make_rule("My 7 day step", 7)  # same offset as Overdue 7
+		make_rule("Pre-due", -5)  # same name as Pre-due
+		group = ensure_customer_group("_DN Starter Group")
+		make_rule("Due today", 0, group=group)  # a group rule does not block the general step
+		result = rules.create_starter_rules()
+		self.assertEqual(sorted(result["skipped"]), ["Overdue 7", "Pre-due"])
+		self.assertEqual(len(result["created"]), 3)
+		self.assertTrue(
+			frappe.db.exists(
+				"Collection Rule", {"stage_name": "Due today", "applies_to_group": ["is", "not set"]}
+			)
+		)
+
+	def test_collections_manager_only(self):
+		frappe.set_user(make_exec_user("dn-starter-exec@example.com"))
+		with self.assertRaises(frappe.PermissionError):
+			rules.create_starter_rules()
+		frappe.set_user(make_exec_user("dn-starter-mgr@example.com", role="Collections Manager"))
+		try:
+			self.assertEqual(len(rules.create_starter_rules()["created"]), 5)
+		finally:
+			frappe.set_user("Administrator")
