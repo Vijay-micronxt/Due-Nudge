@@ -13,6 +13,9 @@
 		.dn-tutorial th, .dn-tutorial td { border: 1px solid var(--border-color); padding: 6px 10px; vertical-align: top; }
 		.dn-tutorial th { background: var(--subtle-fg); font-weight: 600; }
 		.dn-tutorial ol.dn-steps > li { margin-bottom: 0.5em; }
+		.dn-tutorial .dn-check { list-style: none; padding-left: 0; }
+		.dn-tutorial .dn-check li { margin-bottom: 4px; }
+		.dn-tutorial .dn-who { color: var(--text-muted); font-size: var(--text-sm); }
 		@media (max-width: 640px) { .dn-tutorial .dn-toc ol { columns: 1; } }
 	</style>
 
@@ -25,6 +28,7 @@
 
 	<div class="dn-toc">
 		<b>On this page</b>
+		<p style="margin: 0 0 6px"><a href="#dn-start"><b>Start here: setup guide and order</b></a></p>
 		<ol>
 			<li><a href="#dn-safety">The safety switches</a></li>
 			<li><a href="#dn-day">Your day in five steps</a></li>
@@ -38,6 +42,74 @@
 			<li><a href="#dn-pay">Payment links and payments</a></li>
 		</ol>
 	</div>
+
+	<h2 id="dn-start">Start here: setup guide and order</h2>
+	<p>Set Due Nudge up in this order. Each step needs the ones before it. Keep <b>Dry Run</b> on until the last step:
+		until then nothing reaches a customer, whatever you try.</p>
+
+	<h3>Your setup so far</h3>
+	<ul class="dn-check dn-setup-check"><li class="text-muted">Checking&hellip;</li></ul>
+
+	<h3>A. Before you start <span class="dn-who">(System Manager)</span></h3>
+	<ol class="dn-steps">
+		<li><b>Use a test or staging site first.</b> Install and try Due Nudge on a copy of your site, not on the live one.
+			On the server, run every bench command as the <code>frappe</code> user, never with plain <code>sudo</code>.</li>
+		<li><b>Give people their roles.</b> User &rarr; Roles: <i>Collections Manager</i> for those who set up and approve,
+			<i>Collections Executive</i> for those who review drafts.</li>
+		<li><b>Check outgoing email.</b> There must be an Email Account with <i>Enable Outgoing</i> ticked (the default
+			outgoing account, or the one you choose in Collection Settings). Send yourself a test email from it.</li>
+	</ol>
+
+	<h3>B. Collection Settings <span class="dn-who">(Collections Manager)</span></h3>
+	<ol class="dn-steps" start="4">
+		<li><b>Safety switches:</b> tick <i>Enabled</i>, keep <i>Dry Run</i> ticked, keep <i>Kill Switch</i> unticked
+			(section 1).</li>
+		<li><b>When and how often:</b> quiet hours, holiday list and the daily cap per customer.</li>
+		<li><b>Amount Limits by Currency:</b> one row per currency you invoice in, with the minimum outstanding worth
+			chasing and the high-value threshold (section 6).</li>
+		<li><b>Approvals:</b> decide whether Collections Executives may approve, and whether people may approve their own
+			edits. Leave the mode on <i>Manual</i>.</li>
+	</ol>
+
+	<h3>C. What to send <span class="dn-who">(Collections Manager)</span></h3>
+	<ol class="dn-steps" start="8">
+		<li><b>Email Templates:</b> start from <i>Due Nudge - Payment Reminder</i> and adjust the wording. Keep the
+			placeholders such as <code>invoice_table</code>; amounts and invoice numbers always come from ERPNext.</li>
+		<li><b>Collection Rules:</b> one rule per reminder step (for example -3, 0, 7, 15 and 30 days), each with its
+			channel and template. Add rules for a customer group only where that group needs something different
+			(section 6).</li>
+	</ol>
+
+	<h3>D. Who to send to <span class="dn-who">(Collections Manager or Executive)</span></h3>
+	<ol class="dn-steps" start="10">
+		<li><b>Customer contacts:</b> each customer needs a primary contact with an email address, or a
+			<b>Customer Collection Profile</b> naming the collections contact.</li>
+		<li><b>Exceptions:</b> on the profile, mark customers who must not be contacted, or who you want to handle
+			personally.</li>
+	</ol>
+
+	<h3>E. Optional: WhatsApp and payment links</h3>
+	<ol class="dn-steps" start="12">
+		<li><b>WhatsApp</b> (section 9): in Collection Settings choose the provider (start with <i>Dry Run</i>), enter the
+			Whats91 details, <b>Test Connection</b>, <b>Register Webhook</b> and <b>Sync Templates</b>. Map each approved
+			template to a rule, and record customer opt-ins.</li>
+		<li><b>Payment links</b> (section 10): a System Manager adds a <b>Collection Payment Gateway</b> for each company
+			(Razorpay, Paytm or Mswipe, with <i>Sandbox</i> ticked and test credentials first) and gives the gateway the
+			addresses shown on that form. Then tick <i>Payment Links Enabled</i> in Collection Settings, and
+			<i>Make Links in Dry Run</i> while you test with a sandbox.</li>
+	</ol>
+
+	<h3>F. Try it, then go live</h3>
+	<ol class="dn-steps" start="14">
+		<li><b>Run Scan Now</b> in Collection Settings and open the Collection Run it links to. Check that the right
+			customers got drafts, and read the reasons for those skipped (section 7).</li>
+		<li><b>Review and approve a few drafts</b> in the Approval Queue. In dry run they become <i>Sent</i> with
+			<i>Dry Run</i> ticked; open them and read exactly what would have gone out.</li>
+		<li><b>Go live:</b> when the drafts look right, untick <i>Dry Run</i>. Switch one channel at a time (for WhatsApp,
+			change the provider from <i>Dry Run</i> to <i>Whats91</i> later). For the first days, read the Collection Run
+			and the Message Log each morning. To stop everything at once, tick <i>Kill Switch</i>.</li>
+	</ol>
+	<p class="dn-note">After setup, the daily routine is in section 2.</p>
 
 	<h2 id="dn-safety">1. The safety switches</h2>
 	<p>The badges at the top of this page show their current values. They are set in <b>Collection Settings</b>.</p>

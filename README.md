@@ -64,7 +64,8 @@ A thank-you after payment can be turned on in Collection Settings (off by defaul
 ## Tutorial
 
 Collections staff can open **Due Nudge Tutorial** (`/app/due-nudge-tutorial`), also linked from Collection
-Settings, every Collection Draft and the Approval Queue. It explains the safety switches (with their live
+Settings, every Collection Draft and the Approval Queue. It starts with a setup guide in the order to follow
+(with a live checklist of what is already set up), then explains the safety switches (with their live
 values), the daily approval flow, send-time checks, draft statuses, setup and common questions.
 
 ## Running tests
