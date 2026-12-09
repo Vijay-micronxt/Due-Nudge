@@ -317,7 +317,7 @@ class TestPayPage(PaymentLinkCase):
 		self.assertFalse(payments.page_context("x" * 32)["valid"])
 		name, _invoices, token = self.sent_draft((500,))
 		frappe.db.set_value("Collection Draft", name, "sent_on", add_days(now_datetime(), -60))
-		self.assertEqual(payments.page_context(token), {"valid": False, "expired": True})
+		self.assertEqual(payments.page_context(token), {"valid": False, "expired": True, "result": None})
 
 	def test_part_payment_then_refresh_makes_new_link(self):
 		_name, invoices, token = self.sent_draft((1000,))

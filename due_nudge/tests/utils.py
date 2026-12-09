@@ -49,6 +49,7 @@ class DueNudgeTestCase(FrappeTestCase):
 		frappe.db.delete("Collection Rule")
 		frappe.db.delete("Collection Group Default")
 		frappe.db.delete("Collection Currency Limit")
+		frappe.db.delete("Collection Payment Gateway")
 		set_settings(
 			enabled=1,
 			kill_switch=0,
