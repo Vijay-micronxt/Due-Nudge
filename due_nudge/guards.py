@@ -11,7 +11,7 @@ from typing import NamedTuple
 import frappe
 from frappe.utils import add_days, get_datetime, get_time, getdate
 
-from due_nudge.constants import CHANNEL_EMAIL, SENDING, SENT
+from due_nudge.constants import CHANNEL_EMAIL, CHANNEL_WHATSAPP, SENDING, SENT_STATUSES
 
 
 class GuardResult(NamedTuple):
@@ -49,6 +49,8 @@ def is_holiday(holiday_list: str | None, date) -> bool:
 def messages_sent_today(customer: str, now: dt.datetime) -> int:
 	"""Messages sent, queued (Sending) or dry-run logged to a customer on `now`'s date, all channels.
 
+	Email and WhatsApp share the one cap. Delivered and Read are sent messages too.
+
 	A locking read, so it sees sends committed by other jobs after this transaction
 	began (a plain read would use the transaction's older snapshot). With the
 	customer row locked by the sender, two sends cannot both pass the cap (To-Do 10).
@@ -60,7 +62,7 @@ def messages_sent_today(customer: str, now: dt.datetime) -> int:
 		where customer = %s and status in %s and sent_on >= %s and sent_on < %s
 		lock in share mode
 		""",
-		(customer, (SENDING, SENT), f"{day} 00:00:00", f"{add_days(day, 1)} 00:00:00"),
+		(customer, (SENDING, *SENT_STATUSES), f"{day} 00:00:00", f"{add_days(day, 1)} 00:00:00"),
 	)[0][0]
 
 
@@ -90,22 +92,46 @@ def is_do_not_contact(profile, channel: str = CHANNEL_EMAIL) -> bool:
 		return True
 	if channel == CHANNEL_EMAIL and profile.get("do_not_contact_email"):
 		return True
-	if channel == "WhatsApp" and profile.get("do_not_contact_whatsapp"):
+	if channel == CHANNEL_WHATSAPP and profile.get("do_not_contact_whatsapp"):
 		return True
 	return False
 
 
-def customer_contact_block(customer: str, channel: str = CHANNEL_EMAIL) -> GuardResult:
-	"""Customer-level blocks: disabled customer or do-not-contact flags."""
-	if frappe.db.get_value("Customer", customer, "disabled"):
-		return GuardResult(False, "Customer is disabled")
-	if is_do_not_contact(get_profile(customer), channel):
-		return GuardResult(False, f"Customer is marked do-not-contact ({channel})")
+OPTED_IN = "Opted in"
+OPTED_OUT = "Opted out"
+
+
+def whatsapp_consent_block(profile, settings) -> GuardResult:
+	"""WhatsApp consent: never after an opt-out; only after an opt-in when the setting asks for one."""
+	consent = (profile.get("whatsapp_consent") if profile else None) or "Unknown"
+	if consent == OPTED_OUT:
+		return GuardResult(False, "Customer opted out of WhatsApp")
+	if settings.whatsapp_require_opt_in and consent != OPTED_IN:
+		return GuardResult(False, "No WhatsApp opt-in recorded for the customer")
 	return GuardResult(True)
 
 
-def sending_allowed(settings, now: dt.datetime | None = None, channel: str = CHANNEL_EMAIL) -> GuardResult:
-	"""Global send gate: enabled, kill switch, channel, holiday, quiet hours."""
+def customer_contact_block(customer: str, channel: str = CHANNEL_EMAIL, settings=None) -> GuardResult:
+	"""Customer-level blocks: disabled customer, do-not-contact flags, WhatsApp consent."""
+	if frappe.db.get_value("Customer", customer, "disabled"):
+		return GuardResult(False, "Customer is disabled")
+	profile = get_profile(customer)
+	if is_do_not_contact(profile, channel):
+		return GuardResult(False, f"Customer is marked do-not-contact ({channel})")
+	if channel == CHANNEL_WHATSAPP:
+		from due_nudge.settings import get_settings
+
+		return whatsapp_consent_block(profile, settings or get_settings())
+	return GuardResult(True)
+
+
+def sending_allowed(
+	settings, now: dt.datetime | None = None, channel: str | None = CHANNEL_EMAIL
+) -> GuardResult:
+	"""Global send gate: enabled, kill switch, channel, holiday, quiet hours.
+
+	``channel=None`` checks everything but the channel (the send queue covers all channels).
+	"""
 	from due_nudge.settings import is_kill_switch_on
 
 	now = now or frappe.utils.now_datetime()
@@ -115,6 +141,13 @@ def sending_allowed(settings, now: dt.datetime | None = None, channel: str = CHA
 		return GuardResult(False, "Due Nudge is disabled in Collection Settings")
 	if channel == CHANNEL_EMAIL and not settings.email_enabled:
 		return GuardResult(False, "Email channel is disabled")
+	if channel == CHANNEL_WHATSAPP:
+		if not settings.whatsapp_enabled:
+			return GuardResult(False, "WhatsApp channel is disabled")
+		if settings.whatsapp_paused:
+			return GuardResult(
+				False, f"WhatsApp is paused: {settings.whatsapp_paused_reason or 'see Collection Settings'}"
+			)
 	if is_holiday(settings.holiday_list, now):
 		return GuardResult(False, "Today is a holiday")
 	if is_quiet_hours(now, settings.quiet_hours_start, settings.quiet_hours_end):

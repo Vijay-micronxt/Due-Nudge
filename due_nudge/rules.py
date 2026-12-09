@@ -25,8 +25,6 @@ import frappe
 from frappe.utils import flt
 from frappe.utils.nestedset import get_ancestors_of
 
-from due_nudge.constants import CHANNEL_EMAIL
-
 RULE_FIELDS = (
 	"name",
 	"stage_name",
@@ -35,15 +33,22 @@ RULE_FIELDS = (
 	"priority",
 	"channel",
 	"email_template",
+	"whatsapp_template",
+	"attach_statement",
 	"approval_mode",
 	"amount_threshold",
 )
 
 
-def get_enabled_rules(channel: str = CHANNEL_EMAIL) -> list[frappe._dict]:
+def get_enabled_rules(channel: str | None = None) -> list[frappe._dict]:
+	"""Enabled rules of every channel (or of one). Stages are matched whatever the channel;
+	the channel is chosen per customer when the draft is made (due_nudge.channels)."""
+	filters = {"enabled": 1}
+	if channel:
+		filters["channel"] = channel
 	return frappe.get_all(
 		"Collection Rule",
-		filters={"enabled": 1, "channel": channel},
+		filters=filters,
 		fields=list(RULE_FIELDS),
 		order_by="days_offset asc",
 	)

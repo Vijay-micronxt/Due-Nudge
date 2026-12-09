@@ -12,10 +12,12 @@ from due_nudge.constants import (
 	COLLECTIONS_EXECUTIVE,
 	COLLECTIONS_MANAGER,
 	DEFAULT_EMAIL_TEMPLATE,
+	DELIVERED,
 	DRAFT,
 	EXPIRED,
 	FAILED,
 	PENDING_APPROVAL,
+	READ,
 	SENDING,
 	SENT,
 	WORKFLOW_NAME,
@@ -30,12 +32,14 @@ WORKFLOW_STATES = {
 	APPROVED: ("Primary", (MGR,)),
 	SENDING: ("Info", (MGR,)),
 	SENT: ("Success", (MGR,)),
+	DELIVERED: ("Success", (MGR,)),
+	READ: ("Success", (MGR,)),
 	FAILED: ("Danger", (MGR,)),
 	CANCELLED: ("Inverse", (MGR,)),
 	EXPIRED: ("Inverse", (MGR,)),
 }
 
-# Human transitions only. Sending / Sent / Failed / Expired are set by the system.
+# Human transitions only. Sending / Sent / Delivered / Read / Failed / Expired are set by the system.
 WORKFLOW_TRANSITIONS = [
 	(DRAFT, "Submit for Approval", PENDING_APPROVAL, (EXE, MGR)),
 	(DRAFT, "Cancel", CANCELLED, (EXE, MGR)),

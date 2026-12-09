@@ -9,19 +9,22 @@ from frappe.utils import now_datetime, split_emails, validate_email_address
 from due_nudge.constants import (
 	APPROVED,
 	CANCELLED,
+	CHANNEL_WHATSAPP,
 	COLLECTIONS_MANAGER,
 	DRAFT,
 	FAILED,
 	PENDING_APPROVAL,
-	SENT,
+	SENT_STATUSES,
 )
 
 # Fields a human may not change once a draft is approved (cancel it instead).
-LOCKED_WHEN_APPROVED = ("subject", "body", "recipients", "cc")
+LOCKED_WHEN_APPROVED = ("subject", "body", "recipients", "cc", "whatsapp_number")
 # Message fields: a hand edit here stops automatic re-rendering before sending.
 MESSAGE_FIELDS = ("subject", "body")
 # Recipient fields: a hand edit here stops re-reading recipients at send time.
 RECIPIENT_FIELDS = ("recipients", "cc")
+# WhatsApp number: a hand edit stops re-reading the customer's number at send time.
+WHATSAPP_NUMBER_FIELDS = ("whatsapp_number",)
 # Roles that can approve even when Executives may not (D-6).
 APPROVER_ROLES = (COLLECTIONS_MANAGER, "System Manager")
 
@@ -42,6 +45,7 @@ def user_edited_draft(draft_name: str, user: str, fields=LOCKED_WHEN_APPROVED) -
 class CollectionDraft(Document):
 	def validate(self):
 		self.validate_emails()
+		self.validate_whatsapp_number()
 		if self.flags.system_update:
 			return
 		before = self.get_doc_before_save()
@@ -58,9 +62,20 @@ class CollectionDraft(Document):
 			for email in split_emails(self.get(fieldname) or ""):
 				validate_email_address(email, throw=True)
 
+	def validate_whatsapp_number(self):
+		if self.channel != CHANNEL_WHATSAPP or not self.whatsapp_number:
+			return
+		from due_nudge import phones
+
+		cc = frappe.db.get_single_value("Collection Settings", "default_country_code") or "91"
+		number = phones.normalise(self.whatsapp_number, cc)
+		if not number:
+			frappe.throw(_("{0} is not a valid WhatsApp number.").format(self.whatsapp_number))
+		self.whatsapp_number = number
+
 	def validate_not_sent(self, before):
-		"""A Sent draft is the record of what was sent: no change through a save (To-Do 8)."""
-		if before.status == SENT:
+		"""A sent draft is the record of what was sent: no change through a save (To-Do 8)."""
+		if before.status in SENT_STATUSES:
 			frappe.throw(_("This draft was sent and is kept as a record; it cannot be changed."))
 
 	def validate_no_edit_after_approval(self, before):
@@ -78,12 +93,18 @@ class CollectionDraft(Document):
 			self.body_edited = 1
 		if any((self.get(f) or "") != (before.get(f) or "") for f in RECIPIENT_FIELDS):
 			self.recipients_edited = 1
+		if any((self.get(f) or "") != (before.get(f) or "") for f in WHATSAPP_NUMBER_FIELDS):
+			self.whatsapp_number_edited = 1
+			self.whatsapp_number_source = "Edited"
 
 	def track_approval(self, before):
 		if self.status == before.status:
 			return
 		if self.status == APPROVED:
-			if not split_emails(self.recipients or ""):
+			if self.channel == CHANNEL_WHATSAPP:
+				if not self.whatsapp_number:
+					frappe.throw(_("Add a WhatsApp number before approving."))
+			elif not split_emails(self.recipients or ""):
 				frappe.throw(_("Add at least one recipient email before approving."))
 			self.validate_can_approve()
 			# Edits in this same save are not in the version history yet, so check both.
@@ -117,7 +138,7 @@ class CollectionDraft(Document):
 
 	def on_trash(self):
 		"""Nobody deletes a Sent draft, whatever their role (To-Do 8)."""
-		if self.status == SENT:
+		if self.status in SENT_STATUSES:
 			frappe.throw(_("A sent draft is kept as a record and cannot be deleted."), frappe.PermissionError)
 
 	def track_cancellation(self, before):

@@ -25,6 +25,15 @@
   "do_not_contact",
   "do_not_contact_email",
   "do_not_contact_whatsapp",
+  "sb_whatsapp",
+  "whatsapp_consent",
+  "whatsapp_consent_source",
+  "whatsapp_consent_note",
+  "cb_whatsapp",
+  "whatsapp_consent_on",
+  "whatsapp_consent_by",
+  "last_whatsapp_inbound_on",
+  "whatsapp_opted_out_by_keyword",
   "sb_notes",
   "notes"
  ],
@@ -61,10 +70,11 @@
    "fieldtype": "Column Break"
   },
   {
+   "description": "Email: rules set to 'WhatsApp, else Email' use email for this customer.",
    "fieldname": "preferred_channel",
    "fieldtype": "Select",
    "label": "Preferred Channel",
-   "options": "\nEmail"
+   "options": "\nEmail\nWhatsApp"
   },
   {
    "fieldname": "preferred_language",
@@ -149,6 +159,65 @@
    "label": "Do Not Contact by WhatsApp"
   },
   {
+   "fieldname": "sb_whatsapp",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp Consent"
+  },
+  {
+   "default": "Unknown",
+   "description": "With 'Require WhatsApp Opt-in' (Collection Settings), only Opted in customers get WhatsApp.",
+   "fieldname": "whatsapp_consent",
+   "fieldtype": "Select",
+   "label": "WhatsApp Consent",
+   "options": "Unknown\nOpted in\nOpted out"
+  },
+  {
+   "depends_on": "eval:doc.whatsapp_consent!='Unknown'",
+   "fieldname": "whatsapp_consent_source",
+   "fieldtype": "Select",
+   "label": "Consent Source",
+   "options": "\nManual\nCustomer message\nSigned form\nWebsite\nImported\nOther"
+  },
+  {
+   "depends_on": "eval:doc.whatsapp_consent!='Unknown'",
+   "fieldname": "whatsapp_consent_note",
+   "fieldtype": "Small Text",
+   "label": "Consent Note"
+  },
+  {
+   "fieldname": "cb_whatsapp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.whatsapp_consent!='Unknown'",
+   "fieldname": "whatsapp_consent_on",
+   "fieldtype": "Datetime",
+   "label": "Consent Recorded On",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.whatsapp_consent!='Unknown'",
+   "fieldname": "whatsapp_consent_by",
+   "fieldtype": "Link",
+   "label": "Consent Recorded By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "description": "Free-text replies are possible for 24 hours after this.",
+   "fieldname": "last_whatsapp_inbound_on",
+   "fieldtype": "Datetime",
+   "label": "Last WhatsApp Message from Customer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "whatsapp_opted_out_by_keyword",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Opted Out by Keyword",
+   "read_only": 1
+  },
+  {
    "fieldname": "sb_notes",
    "fieldtype": "Section Break",
    "label": "Notes"
@@ -162,7 +231,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 09:58:00.062288",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Customer Collection Profile",

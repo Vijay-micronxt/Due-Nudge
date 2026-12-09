@@ -185,9 +185,10 @@
    "read_only": 1
   },
   {
+   "description": "No email address, or no WhatsApp number where the rule is WhatsApp only.",
    "fieldname": "skipped_no_email",
    "fieldtype": "Int",
-   "label": "Skipped (No Usable Email)",
+   "label": "Skipped (No Usable Contact)",
    "read_only": 1
   }
  ],
@@ -195,7 +196,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 00:58:31.561070",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Run",

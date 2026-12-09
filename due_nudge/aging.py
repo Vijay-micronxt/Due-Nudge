@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import add_days, add_to_date, date_diff, flt, getdate, now_datetime, nowdate
 
-from due_nudge import approval, drafts, guards, instalments, reminders, rules
+from due_nudge import approval, channels, drafts, guards, instalments, reminders, rules
 from due_nudge.constants import CHANNEL_EMAIL, COLLECTIONS_MANAGER
 from due_nudge.settings import get_settings, is_kill_switch_on
 
@@ -180,7 +180,7 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler", run_name: str | None =
 		log.append({"note": "Kill switch is on: drafts are created but nothing is sent until it is off"})
 
 	try:
-		rule_list = rules.get_enabled_rules(CHANNEL_EMAIL)
+		rule_list = rules.get_enabled_rules()
 		if not rule_list:
 			return finish("Skipped", "No enabled Collection Rules")
 
@@ -228,14 +228,9 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 		return
 
 	profile = guards.get_profile(aging.customer)
-	if guards.is_do_not_contact(profile, CHANNEL_EMAIL):
+	if profile and profile.get("do_not_contact"):
 		counts["skipped_do_not_contact"] += 1
-		entry["result"] = "Skipped: do-not-contact (Email)"
-		return
-
-	if not drafts.has_usable_email(aging.customer, profile):
-		counts["skipped_no_email"] += 1
-		entry["result"] = "Skipped: no usable email (collections contact or primary contact)"
+		entry["result"] = "Skipped: do-not-contact (all channels)"
 		return
 
 	# The minimum is set per currency; a currency with no row has no minimum.
@@ -300,6 +295,14 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 	)
 	aging.stage_line = stage_line
 
+	# The draft's rule names the channel; the customer's contacts and consent decide.
+	choice = channels.choose(rule.get("channel"), aging.customer, profile, settings)
+	if not choice.channel:
+		key = "skipped_do_not_contact" if choice.blocked_by_do_not_contact else "skipped_no_email"
+		counts[key] += 1
+		entry["result"] = f"Skipped: {choice.reason}"
+		return
+
 	savepoint = "due_nudge_customer"
 	frappe.db.savepoint(savepoint)
 	try:
@@ -312,6 +315,7 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 			lineage=lineage,
 			run=run_name,
 			reminder_lines=needing,
+			choice=choice,
 		)
 	except reminders.DuplicateReminder as exc:
 		frappe.db.rollback(save_point=savepoint)
@@ -332,6 +336,8 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 		draft=draft.name,
 		stage=rule["stage_name"],
 		rule=rule["name"],
+		channel=choice.channel,
+		**({"channel_note": choice.reason} if choice.reason else {}),
 		reminder_lines=len(needing),
 	)
 

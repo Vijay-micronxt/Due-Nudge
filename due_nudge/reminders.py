@@ -1,10 +1,11 @@
 """Collection Reminder records: whether an instalment was already reminded at a stage.
 
-One record per (instalment, stage, channel) that a draft is about. Its status follows
-the draft:
+One record per (instalment, stage) that a draft is about, whatever the channel: an
+instalment gets one reminder per stage, by email or WhatsApp, not both. The record
+keeps the channel of its draft. Its status follows the draft:
 
 	draft Draft / Pending Approval / Approved / Sending  -> Pending
-	draft Sent                                           -> Sent (is_dry_run as sent)
+	draft Sent / Delivered / Read                        -> Sent (is_dry_run as sent)
 	draft Failed                                         -> Failed
 	rejected by a person before it was approved,
 	or a failed draft cancelled instead of retried       -> Rejected
@@ -35,7 +36,7 @@ from due_nudge.constants import (
 	FAILED,
 	PENDING_APPROVAL,
 	SENDING,
-	SENT,
+	SENT_STATUSES,
 )
 
 DOCTYPE = "Collection Reminder"
@@ -59,21 +60,22 @@ def line_key(line: dict) -> tuple[str, str, str]:
 	return (line["sales_invoice"], line.get("schedule_row") or "", str(line["due_date"]))
 
 
-def dedupe_key(line: dict, stage: str, channel: str = CHANNEL_EMAIL) -> str:
+def dedupe_key(line: dict, stage: str) -> str:
+	"""Unique while the reminder blocks a new one. Channel is not part of it (Phase 2)."""
 	invoice, row, due = line_key(line)
-	return f"{invoice}|{row or '-'}|{due}|{stage}|{channel}"
+	return f"{invoice}|{row or '-'}|{due}|{stage}"
 
 
 # ------------------------------------------------------------------ reading
 
 
-def records_for_lines(lines: Iterable[dict], channel: str = CHANNEL_EMAIL) -> list[frappe._dict]:
+def records_for_lines(lines: Iterable[dict]) -> list[frappe._dict]:
 	invoices = sorted({line["sales_invoice"] for line in lines})
 	if not invoices:
 		return []
 	return frappe.get_all(
 		DOCTYPE,
-		filters={"sales_invoice": ["in", invoices], "channel": channel},
+		filters={"sales_invoice": ["in", invoices]},
 		fields=[
 			"name",
 			"status",
@@ -131,7 +133,7 @@ def create_records(draft, lines_with_rules: list[tuple[dict, dict]]) -> list[str
 				"days_offset": int(rule.get("days_offset") or 0),
 				"channel": draft.channel or CHANNEL_EMAIL,
 				"draft": draft.name,
-				"dedupe_key": dedupe_key(line, rule["stage_name"], draft.channel or CHANNEL_EMAIL),
+				"dedupe_key": dedupe_key(line, rule["stage_name"]),
 			}
 		)
 		doc.flags.ignore_permissions = True
@@ -151,9 +153,9 @@ def create_records(draft, lines_with_rules: list[tuple[dict, dict]]) -> list[str
 def _update(names: list[str], status: str, *, keep_key: bool, **values) -> None:
 	for name in names:
 		row = frappe.db.get_value(
-			DOCTYPE, name, ["sales_invoice", "schedule_row", "due_date", "stage", "channel"], as_dict=True
+			DOCTYPE, name, ["sales_invoice", "schedule_row", "due_date", "stage"], as_dict=True
 		)
-		key = dedupe_key(row, row.stage, row.channel) if keep_key else None
+		key = dedupe_key(row, row.stage) if keep_key else None
 		frappe.db.set_value(
 			DOCTYPE, name, {"status": status, "dedupe_key": key, **values}, update_modified=True
 		)
@@ -175,7 +177,8 @@ def sync_with_draft(
 		_update(records_of_draft(draft_name, (R_FAILED,)), R_PENDING, keep_key=True)
 		return
 	open_records = records_of_draft(draft_name, (R_PENDING, R_FAILED))
-	if new_status == SENT:
+	if new_status in SENT_STATUSES:
+		# Delivered / Read without a Sent step (queued WhatsApp sends) count as sent.
 		values = frappe.db.get_value("Collection Draft", draft_name, ["is_dry_run", "sent_on"], as_dict=True)
 		_update(
 			open_records,
@@ -239,7 +242,7 @@ def status_for_existing_draft(draft) -> tuple[str, bool]:
 	"""(record status, is_dry_run) for a draft made before reminder records existed."""
 	if draft.status in DRAFT_IN_FLIGHT:
 		return R_PENDING, False
-	if draft.status == SENT:
+	if draft.status in SENT_STATUSES:
 		return R_SENT, bool(draft.is_dry_run)
 	if draft.status == FAILED:
 		return R_FAILED, False
@@ -266,7 +269,7 @@ def backfill_draft(draft) -> int:
 			"due_date": row.due_date,
 		}
 		blocks = status in (R_PENDING, R_FAILED, R_REJECTED) or (status == R_SENT and not dry)
-		key = dedupe_key(line, draft.stage, draft.channel or CHANNEL_EMAIL) if blocks else None
+		key = dedupe_key(line, draft.stage) if blocks else None
 		if key and frappe.db.exists(DOCTYPE, {"dedupe_key": key}):
 			key = None
 		doc = frappe.get_doc(
