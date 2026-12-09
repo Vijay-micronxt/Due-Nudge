@@ -15,10 +15,17 @@
   "cb1",
   "payment_request",
   "url",
+  "gateway",
+  "gateway_reference",
   "draft",
   "expires_on",
   "closed_on",
-  "reason"
+  "reason",
+  "sb_payment",
+  "payment_entry",
+  "gateway_payment_id",
+  "paid_amount",
+  "paid_on"
  ],
  "fields": [
   {
@@ -90,6 +97,21 @@
    "read_only": 1
   },
   {
+   "description": "Razorpay, Paytm or Mswipe; empty for an ERPNext Payment Gateway Account link.",
+   "fieldname": "gateway",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Gateway",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gateway_reference",
+   "fieldtype": "Data",
+   "label": "Gateway Reference",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
    "fieldname": "draft",
    "fieldtype": "Link",
    "label": "First Sent With",
@@ -112,6 +134,37 @@
    "fieldname": "reason",
    "fieldtype": "Small Text",
    "label": "Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_payment",
+   "fieldtype": "Section Break",
+   "label": "Payment"
+  },
+  {
+   "fieldname": "payment_entry",
+   "fieldtype": "Link",
+   "label": "Payment Entry",
+   "options": "Payment Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gateway_payment_id",
+   "fieldtype": "Data",
+   "label": "Gateway Payment ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_amount",
+   "fieldtype": "Currency",
+   "label": "Paid Amount",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_on",
+   "fieldtype": "Datetime",
+   "label": "Paid On",
    "read_only": 1
   }
  ],
