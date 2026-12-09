@@ -65,8 +65,10 @@
 		<li><b>Safety switches:</b> tick <i>Enabled</i>, keep <i>Dry Run</i> ticked, keep <i>Kill Switch</i> unticked
 			(section 1).</li>
 		<li><b>When and how often:</b> quiet hours, holiday list and the daily cap per customer.</li>
-		<li><b>Amount Limits by Currency:</b> one row per currency you invoice in, with the minimum outstanding worth
-			chasing and the high-value threshold (section 6).</li>
+		<li><b>Amount Limits by Currency</b> (optional): one row per currency you invoice in. <i>Minimum Outstanding</i>
+			skips customers who owe less than that in total (for example, do not chase anyone for under 500). <i>High Value
+			Threshold</i> marks large reminders so a person always looks at them. Without a row there is no minimum, and
+			every draft in that currency needs approval anyway, which is what Manual mode does today (section 6).</li>
 		<li><b>Approvals:</b> decide whether Collections Executives may approve, and whether people may approve their own
 			edits. Leave the mode on <i>Manual</i>.</li>
 	</ol>
@@ -76,7 +78,8 @@
 		<li><b>Email Templates:</b> start from <i>Due Nudge - Payment Reminder</i> and adjust the wording. Keep the
 			placeholders such as <code>invoice_table</code>; amounts and invoice numbers always come from ERPNext.</li>
 		<li><b>Collection Rules:</b> one rule per reminder step (for example -3, 0, 7, 15 and 30 days), each with its
-			channel and template. Add rules for a customer group only where that group needs something different
+			channel and template. The quickest start is <b>Create Starter Rules</b> in Collection Settings: it makes these
+			five steps by email with the template above, and leaves alone any step you already have. Edit them afterwards. Add rules for a customer group only where that group needs something different
 			(section 6).</li>
 	</ol>
 

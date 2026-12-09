@@ -122,3 +122,53 @@ def match_rule(
 def max_lookahead_days(rules: Sequence[dict]) -> int:
 	"""How many days ahead of the due date the earliest pre-due rule fires (0 if none)."""
 	return max([0, *(-int(r.get("days_offset") or 0) for r in rules)])
+
+
+# ------------------------------------------------------------------ starter rules
+
+# (stage name, days offset): the usual reminder steps, all on the default email template.
+STARTER_RULES = (
+	("Pre-due", -3),
+	("Due today", 0),
+	("Overdue 7", 7),
+	("Overdue 15", 15),
+	("Final notice", 30),
+)
+
+
+@frappe.whitelist(methods=["POST"])
+def create_starter_rules() -> dict:
+	"""'Create Starter Rules' on Collection Settings: the usual five email steps for every
+	customer, on the default template. A step whose stage name or days offset is already
+	used by a general rule is left alone, so pressing it twice changes nothing."""
+	from due_nudge.constants import CHANNEL_EMAIL, COLLECTIONS_MANAGER, DEFAULT_EMAIL_TEMPLATE
+	from due_nudge.setup.install import ensure_default_email_template
+
+	if not {COLLECTIONS_MANAGER, "System Manager"} & set(frappe.get_roles()):
+		raise frappe.PermissionError(frappe._("Only a Collections Manager can create rules."))
+	ensure_default_email_template()
+	general = frappe.get_all(
+		"Collection Rule",
+		filters={"applies_to_group": ["is", "not set"]},
+		fields=["stage_name", "days_offset"],
+	)
+	used_names = {r.stage_name for r in general}
+	used_offsets = {r.days_offset for r in general}
+	created, skipped = [], []
+	for stage, offset in STARTER_RULES:
+		if stage in used_names or offset in used_offsets:
+			skipped.append(stage)
+			continue
+		rule = frappe.get_doc(
+			{
+				"doctype": "Collection Rule",
+				"enabled": 1,
+				"stage_name": stage,
+				"days_offset": offset,
+				"channel": CHANNEL_EMAIL,
+				"email_template": DEFAULT_EMAIL_TEMPLATE,
+			}
+		)
+		rule.insert()
+		created.append(rule.name)
+	return {"created": created, "skipped": skipped}
