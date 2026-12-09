@@ -21,7 +21,7 @@ import datetime as dt
 import frappe
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from due_nudge import drafts, guards, message_log, phones
+from due_nudge import drafts, guards, message_log, payments, phones
 from due_nudge.constants import (
 	APPROVED,
 	CHANNEL_WHATSAPP,
@@ -125,9 +125,13 @@ def _log(draft, status, payload, result, to, dry, error=None) -> str:
 	)
 
 
-def build_payload(draft, settings, to: str, document) -> dict:
-	parameters = drafts.whatsapp_parameters(draft)
-	return {
+def provider_is_dry_run(settings) -> bool:
+	return (settings.whatsapp_provider or PROVIDER_DRY_RUN) == PROVIDER_DRY_RUN
+
+
+def build_payload(draft, settings, to: str, document, links: dict | None = None) -> dict:
+	parameters = payments.apply_to_parameters(drafts.whatsapp_parameters(draft), links or {})
+	payload = {
 		"channel": CHANNEL_WHATSAPP,
 		"provider": settings.whatsapp_provider or PROVIDER_DRY_RUN,
 		"to": to,
@@ -142,9 +146,12 @@ def build_payload(draft, settings, to: str, document) -> dict:
 		"total_outstanding": draft.total_outstanding,
 		"currency": draft.currency,
 	}
+	if payments.payload_summary(links):
+		payload["payment_links"] = payments.payload_summary(links)
+	return payload
 
 
-def send(draft, settings, now: dt.datetime):
+def send(draft, settings, now: dt.datetime, links: dict | None = None):
 	"""Send one WhatsApp draft that passed the shared checks and is now Sending."""
 	from due_nudge.sending import (
 		OUTCOME_DEFERRED,
@@ -155,7 +162,8 @@ def send(draft, settings, now: dt.datetime):
 	)
 	from due_nudge.whatsapp_admin import pause_whatsapp
 
-	parameters = drafts.whatsapp_parameters(draft)
+	# Link markers become the pay page (or the one invoice's link); "-" if none could be made.
+	parameters = payments.apply_to_parameters(drafts.whatsapp_parameters(draft), links or {})
 	problem = template_problem(draft.whatsapp_template, parameters)
 	if problem:
 		return _fail(draft, problem, to=draft.whatsapp_number)
@@ -165,7 +173,7 @@ def send(draft, settings, now: dt.datetime):
 		drafts.set_system_status(draft.name, APPROVED, "Kill switch turned on before sending")
 		return SendResult(OUTCOME_DEFERRED, "Kill switch is on")
 	dry = bool(frappe.db.get_single_value("Collection Settings", "dry_run", cache=False)) or (
-		(settings.whatsapp_provider or PROVIDER_DRY_RUN) == PROVIDER_DRY_RUN
+		provider_is_dry_run(settings)
 	)
 	provider = DryRunProvider() if dry else get_provider(settings)
 	override = None if dry else test_number()
@@ -182,7 +190,7 @@ def send(draft, settings, now: dt.datetime):
 			frappe.log_error(title=f"Due Nudge: statement PDF failed for {draft.name}")
 			return _fail(draft, "The statement PDF could not be made", to=to, dry=dry)
 
-	payload = build_payload(draft, settings, to, document)
+	payload = build_payload(draft, settings, to, document, links)
 	if override:
 		payload["test_number_override"] = True
 

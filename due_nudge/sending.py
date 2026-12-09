@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import flt, getdate, now_datetime, split_emails
 
-from due_nudge import drafts, guards, instalments, message_log
+from due_nudge import drafts, guards, instalments, message_log, payments
 from due_nudge.constants import (
 	APPROVED,
 	CANCELLED,
@@ -124,7 +124,7 @@ REFRESH_REAPPROVE = "reapprove"
 REFRESH_CANCELLED = "cancelled"
 
 
-def refresh_draft_after_change(draft, check: PreSendResult) -> str:
+def refresh_draft_after_change(draft, check: PreSendResult, *, at_send: bool = True) -> str:
 	"""Drop paid instalments, update amounts and re-pick the stage after a balance change.
 
 	The reminder records of paid lines are released, and the draft's stage becomes the
@@ -173,7 +173,7 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 	best = reminders.stage_of_draft(draft.name)
 	old_total, old_stage, old_rule = draft.total_outstanding, draft.stage, draft.rule
 	summary = (
-		f"Balances changed after approval: total {flt(old_total, 2)} → {aging.total_outstanding}, "
+		f"Balances changed{' after approval' if at_send else ''}: total {flt(old_total, 2)} → {aging.total_outstanding}, "
 		f"{len(keep)} line(s) still due."
 	)
 	if not best:
@@ -213,7 +213,9 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 
 	if send_now:
 		draft.add_comment(
-			"Info", f"{summary} Message re-rendered from the template and sent without re-approval."
+			"Info",
+			f"{summary} Message re-rendered from the template"
+			+ (" and sent without re-approval." if at_send else "."),
 		)
 		return REFRESH_SEND
 	drafts.set_system_status(
@@ -293,20 +295,35 @@ def unsubscribed_emails(emails: list[str], draft_name: str) -> set[str]:
 	}
 
 
-def build_email_payload(draft, settings) -> dict:
-	return {
+def _dry_run_for(channel: str, settings) -> bool:
+	if frappe.db.get_single_value("Collection Settings", "dry_run", cache=False):
+		return True
+	if channel == CHANNEL_WHATSAPP:
+		from due_nudge import whatsapp_sending
+
+		return whatsapp_sending.provider_is_dry_run(settings)
+	return False
+
+
+def build_email_payload(draft, settings, links: dict | None = None) -> dict:
+	"""The email as it goes out: link markers in the body become real payment links."""
+	links = links or {}
+	payload = {
 		"channel": CHANNEL_EMAIL,
 		"recipients": split_emails(draft.recipients or ""),
 		"cc": split_emails(draft.cc or ""),
 		"sender_account": settings.email_account or None,
 		"subject": draft.subject,
-		"message": draft.body,
+		"message": payments.apply_to_html(draft.body, links),
 		"reference_doctype": "Collection Draft",
 		"reference_name": draft.name,
 		"invoices": [r.sales_invoice for r in draft.invoices],
 		"total_outstanding": draft.total_outstanding,
 		"currency": draft.currency,
 	}
+	if payments.payload_summary(links):
+		payload["payment_links"] = payments.payload_summary(links)
+	return payload
 
 
 def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -> SendResult:
@@ -370,10 +387,13 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 		if refreshed == REFRESH_REAPPROVE:
 			return SendResult(OUTCOME_REAPPROVAL, "Balances changed and the message was edited by hand")
 
+	# Payment links for what is due now, made after the balance check (Phase 3).
+	links = payments.prepare_links(draft, settings, dry_run=_dry_run_for(channel, settings))
+
 	drafts.set_system_status(draft.name, SENDING, None, last_attempt_on=now)
 	if channel == CHANNEL_WHATSAPP:
-		return whatsapp_sending.send(draft, settings, now)
-	payload = build_email_payload(draft, settings)
+		return whatsapp_sending.send(draft, settings, now, links=links)
+	payload = build_email_payload(draft, settings, links)
 
 	# Last-moment safety checks: kill switch and dry run are re-read from the database.
 	if is_kill_switch_on():

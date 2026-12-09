@@ -117,35 +117,66 @@ def _ledger_amount(inv: dict) -> float:
 	return flt(inv.get("ledger_outstanding") or inv["outstanding_amount"])
 
 
-def invoice_table_html(invoices: list[dict], currency: str) -> str:
-	"""Invoice lines at their ledger amount; with credits on account, a "Less" row and the net total."""
+def _pay_cell(inv: dict, seen: set[str]) -> str:
+	"""A "Pay now" link on the first line of each invoice; the sender swaps the marker for the URL."""
+	from due_nudge import payments
+
+	si = inv["sales_invoice"]
+	if si in seen:
+		return "<td></td>"
+	seen.add(si)
+	return f"<td><a href='{escape_html(payments.invoice_marker(si))}'>Pay now</a></td>"
+
+
+def invoice_table_html(invoices: list[dict], currency: str, *, pay_links: bool = False) -> str:
+	"""Invoice lines at their ledger amount; with credits on account, a "Less" row and the net total.
+
+	``pay_links``: add a "Pay" column with one link per invoice, for what is due on it now.
+	"""
+	seen: set[str] = set()
 	rows = "".join(
 		"<tr>"
 		f"<td>{escape_html(invoice_label(inv))}</td>"
 		f"<td>{formatdate(inv['posting_date'])}</td>"
 		f"<td>{formatdate(inv['due_date'])}</td>"
 		f"<td style='text-align:right'>{fmt_money(_ledger_amount(inv), currency=currency)}</td>"
-		"</tr>"
+		+ (_pay_cell(inv, seen) if pay_links else "")
+		+ "</tr>"
 		for inv in invoices
 	)
+	extra = "<td></td>" if pay_links else ""
 	credits = flt(sum(flt(inv.get("credit_applied")) for inv in invoices), 2)
 	if credits > 0:
 		net = flt(sum(flt(inv["outstanding_amount"]) for inv in invoices), 2)
 		rows += (
 			"<tr><td colspan='3'>Less: credit notes and payments on account</td>"
-			f"<td style='text-align:right'>-{fmt_money(credits, currency=currency)}</td></tr>"
+			f"<td style='text-align:right'>-{fmt_money(credits, currency=currency)}</td>{extra}</tr>"
 			"<tr><td colspan='3'><b>Total due</b></td>"
-			f"<td style='text-align:right'><b>{fmt_money(net, currency=currency)}</b></td></tr>"
+			f"<td style='text-align:right'><b>{fmt_money(net, currency=currency)}</b></td>{extra}</tr>"
 		)
+	pay_head = "<th>Pay</th>" if pay_links else ""
 	return (
 		"<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse'>"
-		"<thead><tr><th>Invoice</th><th>Invoice Date</th><th>Due Date</th><th>Amount Due</th></tr></thead>"
+		"<thead><tr><th>Invoice</th><th>Invoice Date</th><th>Due Date</th><th>Amount Due</th>"
+		f"{pay_head}</tr></thead>"
 		f"<tbody>{rows}</tbody></table>"
 	)
 
 
-def build_context(aging: CustomerAging, stage: str, contact_name: str | None, *, html: bool) -> dict:
-	"""Template context. Values come from ERPNext data only. Escaped when rendering HTML."""
+def build_context(
+	aging: CustomerAging, stage: str, contact_name: str | None, *, html: bool, pay_links: bool | None = None
+) -> dict:
+	"""Template context. Values come from ERPNext data only. Escaped when rendering HTML.
+
+	``payment_link`` and each invoice's ``payment_link`` are markers, not URLs: the sender
+	replaces them with real Payment Request links at send time (empty when links are off).
+	"""
+	from due_nudge import payments
+
+	if pay_links is None:
+		from due_nudge.settings import get_settings
+
+		pay_links = payments.links_enabled(get_settings())
 
 	def esc(v):
 		return escape_html(v) if (html and isinstance(v, str)) else v
@@ -157,6 +188,7 @@ def build_context(aging: CustomerAging, stage: str, contact_name: str | None, *,
 			"posting_date_formatted": formatdate(inv["posting_date"]),
 			"due_date_formatted": formatdate(inv["due_date"]),
 			"outstanding_formatted": fmt_money(inv["outstanding_amount"], currency=aging.currency),
+			"payment_link": payments.invoice_marker(inv["sales_invoice"]) if pay_links else "",
 		}
 		for inv in aging.invoices
 	]
@@ -169,7 +201,8 @@ def build_context(aging: CustomerAging, stage: str, contact_name: str | None, *,
 		"stage": esc(stage),
 		"invoices": invoices,
 		"invoice_count": len(invoices),
-		"invoice_table": invoice_table_html(aging.invoices, aging.currency),
+		"invoice_table": invoice_table_html(aging.invoices, aging.currency, pay_links=pay_links),
+		"payment_link": payments.MARK_PAGE if pay_links else "",
 		"total_outstanding": aging.total_outstanding,
 		"total_outstanding_formatted": fmt_money(aging.total_outstanding, currency=aging.currency),
 		"credits_applied": aging.credits_applied,
@@ -191,6 +224,7 @@ CONTEXT_KEYS = frozenset(
 		"invoices",
 		"invoice_count",
 		"invoice_table",
+		"payment_link",
 		"total_outstanding",
 		"total_outstanding_formatted",
 		"credits_applied",
@@ -317,7 +351,7 @@ def render_email(
 
 def render_whatsapp(rule, aging: CustomerAging, stage: str, contact_name: str | None) -> dict:
 	"""Template values and a readable preview for a WhatsApp draft. Values come from ERPNext data."""
-	from due_nudge import whatsapp_templates
+	from due_nudge import payments, whatsapp_templates
 
 	rule_doc = rule if isinstance(rule, Document) else frappe.get_doc("Collection Rule", rule["name"])
 	template = rule_doc.get("whatsapp_template")
@@ -328,7 +362,9 @@ def render_whatsapp(rule, aging: CustomerAging, stage: str, contact_name: str | 
 		"parameters": parameters,
 		"parameters_json": json.dumps(parameters, ensure_ascii=False),
 		"subject": f"WhatsApp: {template}",
-		"body": escape_html(whatsapp_templates.preview(template, parameters)).replace("\n", "<br>"),
+		"body": escape_html(payments.preview(whatsapp_templates.preview(template, parameters))).replace(
+			"\n", "<br>"
+		),
 	}
 
 

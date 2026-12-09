@@ -175,12 +175,12 @@ class TestRuleMapping(DueNudgeTestCase):
 			make_whatsapp_rule("WA e", 10, template=name, mapping=["Customer Name"])
 		make_whatsapp_rule("WA f", 11, template=name, mapping=["Customer Name"], attach_statement=1)
 
-	def test_button_variables_and_payment_link_wait_for_phase3(self):
+	def test_button_variables_unsupported_and_payment_link_needs_links_on(self):
 		name = make_whatsapp_template("_dn_btn", body="Hi {{1}}", button_urls="https://pay/{{1}}")
-		with self.assertRaisesRegex(frappe.ValidationError, "Phase 3"):
+		with self.assertRaisesRegex(frappe.ValidationError, "button URL are not supported"):
 			make_whatsapp_rule("WA g", 10, template=name, mapping=["Customer Name"])
 		make_whatsapp_template("_dn_link", body="Pay here {{1}}")
-		with self.assertRaisesRegex(frappe.ValidationError, "Phase 3"):
+		with self.assertRaisesRegex(frappe.ValidationError, "payment links turned on"):
 			make_whatsapp_rule("WA h", 10, template="_dn_link", mapping=["Payment Link"])
 
 	def test_whatsapp_only_needs_no_email_template(self):

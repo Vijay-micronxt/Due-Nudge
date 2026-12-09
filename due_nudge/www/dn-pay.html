@@ -1,0 +1,60 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="dn-pay" style="max-width: 640px; margin: 2rem auto;">
+{% if not pay.valid %}
+	<h3>{{ _("This payment page is not available") }}</h3>
+	<p>{% if pay.expired %}{{ _("This page has expired.") }}{% else %}{{ _("The link is not valid.") }}{% endif %}
+	{{ _("Please use the link in the latest reminder, or contact us.") }}</p>
+{% else %}
+	<h3>{{ pay.company }}</h3>
+	<p>{{ _("Invoices for {0}").format(pay.customer_name) }}</p>
+	<table class="table table-bordered">
+		<thead><tr><th>{{ _("Invoice") }}</th><th class="text-right">{{ _("Due now") }}</th><th></th></tr></thead>
+		<tbody>
+		{% for row in pay.rows %}
+			<tr>
+				<td>{{ row.invoice }}</td>
+				<td class="text-right">{{ row.due_formatted }}</td>
+				<td>
+				{% if row.due <= 0 %}
+					<span class="text-success">{{ _("Paid, thank you") }}</span>
+				{% elif row.url %}
+					<a class="btn btn-primary btn-sm" href="{{ row.url }}" rel="noopener">{{ _("Pay now") }}</a>
+				{% elif row.can_refresh %}
+					<button class="btn btn-primary btn-sm dn-refresh" data-invoice="{{ row.invoice }}">{{ _("Pay now") }}</button>
+				{% else %}
+					<span class="text-muted">{{ _("Online payment not available; please contact us") }}</span>
+				{% endif %}
+				</td>
+			</tr>
+		{% endfor %}
+		</tbody>
+		<tfoot><tr><th>{{ _("Total due now") }}</th><th class="text-right">{{ pay.total_due }}</th><th></th></tr></tfoot>
+	</table>
+	<p class="text-muted small">{{ _("Amounts are read from our books when you open this page. Already paid? Thank you, please ignore this message.") }}</p>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block script %}
+{% if pay.valid %}
+<script>
+document.querySelectorAll(".dn-refresh").forEach(function (btn) {
+	btn.addEventListener("click", function () {
+		btn.disabled = true;
+		frappe.call({
+			method: "due_nudge.payments.refresh_link",
+			args: { token: {{ pay.token | tojson }}, invoice: btn.dataset.invoice },
+			type: "POST",
+			callback: function (r) {
+				if (r.message && r.message.url) { window.location.href = r.message.url; }
+				else if (r.message && r.message.paid) { window.location.reload(); }
+			},
+			error: function () { btn.disabled = false; },
+		});
+	});
+});
+</script>
+{% endif %}
+{% endblock %}

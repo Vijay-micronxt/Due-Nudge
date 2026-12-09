@@ -24,7 +24,8 @@ DOCTYPE = "Collection WhatsApp Template"
 APPROVED = "APPROVED"
 PLACEHOLDER = re.compile(r"\{\{\s*(\d+)\s*\}\}")
 
-# Value sources a rule can map to a placeholder. "Payment Link" arrives in Phase 3.
+# Value sources a rule can map to a placeholder. "Payment Link" is a marker that the
+# sender swaps for the reminder's pay page (or the one invoice's link) at send time.
 SOURCES = (
 	"Customer Name",
 	"Contact Name",
@@ -39,7 +40,6 @@ SOURCES = (
 	"Today",
 	"Payment Link",
 )
-NOT_YET_AVAILABLE = {"Payment Link": _("Payment links come in Phase 3.")}
 
 # Meta rejects a parameter with a new line, a tab or more than four spaces in a row.
 MAX_PARAMETER_LENGTH = 200
@@ -231,7 +231,11 @@ def validate_rule_mapping(rule) -> None:
 	if t.header_parameter_count:
 		frappe.throw(_("Templates with placeholders in the header are not supported yet."))
 	if t.button_parameter_count:
-		frappe.throw(_("Templates with placeholders in a button URL need payment links (Phase 3)."))
+		frappe.throw(
+			_(
+				"Templates with placeholders in a button URL are not supported yet; map Payment Link in the body."
+			)
+		)
 	if t.header_format in ("Image", "Video"):
 		frappe.throw(_("Templates with an image or video header are not supported."))
 	if t.header_format == "Document" and not rule.attach_statement:
@@ -254,9 +258,16 @@ def validate_rule_mapping(rule) -> None:
 		frappe.throw(
 			_("Template {0} has no placeholder {1}.").format(t.name, ", ".join(f"{{{{{n}}}}}" for n in extra))
 		)
-	for row in rule.whatsapp_variables:
-		if row.source in NOT_YET_AVAILABLE:
-			frappe.throw(_("{0}: {1}").format(row.source, NOT_YET_AVAILABLE[row.source]))
+	if any(row.source == "Payment Link" for row in rule.whatsapp_variables):
+		from due_nudge import payments
+		from due_nudge.settings import get_settings
+
+		if not payments.links_enabled(get_settings()):
+			frappe.throw(
+				_(
+					"Payment Link needs payment links turned on in Collection Settings, with a gateway account."
+				)
+			)
 
 
 # ------------------------------------------------------------------ filling
@@ -300,6 +311,10 @@ def source_value(source: str, aging: CustomerAging, stage: str, contact_name: st
 		return stage
 	if source == "Today":
 		return formatdate(aging.as_of)
+	if source == "Payment Link":
+		from due_nudge import payments
+
+		return payments.MARK_PAGE
 	frappe.throw(_("{0} is not available yet.").format(source))
 
 
