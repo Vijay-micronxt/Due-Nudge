@@ -1,11 +1,15 @@
-"""Sending approved Collection Drafts by email through the Frappe Email Queue.
+"""Sending approved Collection Drafts: email through the Frappe Email Queue, WhatsApp
+through the configured provider (due_nudge.whatsapp_sending).
 
 Order of checks for each draft (any failure stops the send):
-	1. Global gate: kill switch, enabled, channel, holiday, quiet hours  -> defer
+	1. Global gate: kill switch, enabled, the draft's channel (WhatsApp also: not paused),
+	   holiday, quiet hours                                               -> defer
 	2. Draft must still be Approved
-	3. Customer disabled / do-not-contact                              -> Cancelled
-	4. Daily cap per customer                                          -> defer
-	5. Recipient present                                               -> Failed
+	3. Customer disabled / do-not-contact / WhatsApp consent             -> Cancelled
+	   (a cancelled WhatsApp reminder is released, so the next scan can email instead)
+	4. Daily cap per customer, shared by all channels                    -> defer
+	5. Email: recipient present                                          -> Failed
+	   WhatsApp: number re-read unless edited; none left                 -> Cancelled
 	6. Pre-send balance check (re-read each instalment and the credits on account):
 	     all paid                                                       -> Cancelled
 	     any balance changed: paid lines dropped, stage re-picked; re-rendered and sent,
@@ -16,7 +20,8 @@ Order of checks for each draft (any failure stops the send):
 	   and stay in Sending until the Email Queue says the mail server sent it
 
 The hourly ``reconcile_email_status`` job moves Sending drafts to Sent or Failed from
-their Email Queue row (To-Do 6).
+their Email Queue row (To-Do 6). Every message is also written to the Collection
+Message Log.
 """
 
 from __future__ import annotations
@@ -29,11 +34,12 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import flt, getdate, now_datetime, split_emails
 
-from due_nudge import drafts, guards, instalments
+from due_nudge import drafts, guards, instalments, message_log
 from due_nudge.constants import (
 	APPROVED,
 	CANCELLED,
 	CHANNEL_EMAIL,
+	CHANNEL_WHATSAPP,
 	FAILED,
 	PENDING_APPROVAL,
 	SENDING,
@@ -42,6 +48,7 @@ from due_nudge.constants import (
 from due_nudge.settings import get_settings, is_kill_switch_on
 
 DRY_RUN_MESSAGE_ID = "DRY-RUN"
+RELEASED_NOTE = ". The reminder was released, so the next scan can use email where the rule allows."
 
 # Send outcomes
 OUTCOME_SENT = "Sent"
@@ -164,7 +171,7 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 		)
 	reminders.cancel_lines(draft.name, {reminders.line_key(line) for line in aging.invoices})
 	best = reminders.stage_of_draft(draft.name)
-	old_total, old_stage = draft.total_outstanding, draft.stage
+	old_total, old_stage, old_rule = draft.total_outstanding, draft.stage, draft.rule
 	summary = (
 		f"Balances changed after approval: total {flt(old_total, 2)} → {aging.total_outstanding}, "
 		f"{len(keep)} line(s) still due."
@@ -184,8 +191,13 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 	draft.stage, draft.rule = best.stage, best.rule
 	if draft.stage != old_stage:
 		summary += f" Stage {old_stage} → {draft.stage}."
-	send_now = bool(draft.email_template) and not draft.body_edited
-	if send_now:
+	if draft.channel == CHANNEL_WHATSAPP:
+		# WhatsApp messages are template values, never hand-edited: always re-rendered.
+		send_now = True
+		_rerender_whatsapp(draft, aging, old_rule)
+	else:
+		send_now = bool(draft.email_template) and not draft.body_edited
+	if send_now and draft.channel != CHANNEL_WHATSAPP:
 		template = (
 			frappe.db.get_value("Collection Rule", draft.rule, "email_template") or draft.email_template
 		)
@@ -210,6 +222,22 @@ def refresh_draft_after_change(draft, check: PreSendResult) -> str:
 		f"{summary} The message was edited by hand, so it was not re-rendered; please update and re-approve.",
 	)
 	return REFRESH_REAPPROVE
+
+
+def _rerender_whatsapp(draft, aging, old_rule: str) -> None:
+	"""New template values from the refreshed amounts.
+
+	If the re-picked stage's rule has no WhatsApp template, the draft keeps the template
+	and value mapping of the rule it was made from.
+	"""
+	rule = frappe.get_doc("Collection Rule", draft.rule)
+	if not rule.whatsapp_template:
+		rule = frappe.get_doc("Collection Rule", old_rule)
+	contact_name = drafts.resolve_recipients(draft.customer, guards.get_profile(draft.customer))[2]
+	message = drafts.render_whatsapp(rule, aging, draft.stage, contact_name)
+	draft.whatsapp_template = message["template"]
+	draft.whatsapp_parameters = message["parameters_json"]
+	draft.subject, draft.body = message["subject"], message["body"]
 
 
 # ------------------------------------------------------------------ send one draft
@@ -285,7 +313,8 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 	settings = settings or get_settings()
 	now = now or now_datetime()
 
-	gate = guards.sending_allowed(settings, now, CHANNEL_EMAIL)
+	channel = frappe.db.get_value("Collection Draft", draft_name, "channel") or CHANNEL_EMAIL
+	gate = guards.sending_allowed(settings, now, channel)
 	if not gate.ok:
 		return _defer(draft_name, gate.reason)
 
@@ -298,23 +327,34 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 	if draft.status != APPROVED:
 		return SendResult(OUTCOME_SKIPPED, f"Status is {draft.status}")
 
-	block = guards.customer_contact_block(draft.customer, draft.channel or CHANNEL_EMAIL)
+	block = guards.customer_contact_block(draft.customer, channel, settings)
 	if not block.ok:
-		drafts.set_system_status(draft.name, CANCELLED, block.reason)
-		return SendResult(OUTCOME_CANCELLED, block.reason)
+		reason = block.reason
+		if channel == CHANNEL_WHATSAPP:
+			reason += RELEASED_NOTE
+		drafts.set_system_status(draft.name, CANCELLED, reason)
+		return SendResult(OUTCOME_CANCELLED, reason)
 
 	if guards.is_daily_cap_reached(draft.customer, int(settings.daily_cap_per_customer or 0), now):
 		return _defer(draft.name, "Daily cap per customer reached")
 
-	if not drafts.has_usable_email(draft.customer, guards.get_profile(draft.customer)):
-		reason = "Customer has no usable email address any more (collections contact or primary contact)"
-		drafts.set_system_status(draft.name, FAILED, reason, error=reason)
-		return SendResult(OUTCOME_FAILED, reason)
+	if channel == CHANNEL_WHATSAPP:
+		from due_nudge import whatsapp_sending
 
-	refresh_recipients(draft)
-	if not split_emails(draft.recipients or ""):
-		drafts.set_system_status(draft.name, FAILED, "No recipient email address", error="No recipient")
-		return SendResult(OUTCOME_FAILED, "No recipient email address")
+		if not whatsapp_sending.refresh_number(draft, settings):
+			reason = "The customer has no valid WhatsApp number any more" + RELEASED_NOTE
+			drafts.set_system_status(draft.name, CANCELLED, reason)
+			return SendResult(OUTCOME_CANCELLED, reason)
+	else:
+		if not drafts.has_usable_email(draft.customer, guards.get_profile(draft.customer)):
+			reason = "Customer has no usable email address any more (collections contact or primary contact)"
+			drafts.set_system_status(draft.name, FAILED, reason, error=reason)
+			return SendResult(OUTCOME_FAILED, reason)
+
+		refresh_recipients(draft)
+		if not split_emails(draft.recipients or ""):
+			drafts.set_system_status(draft.name, FAILED, "No recipient email address", error="No recipient")
+			return SendResult(OUTCOME_FAILED, "No recipient email address")
 
 	check = pre_send_check(draft)
 	frappe.db.set_value(
@@ -331,6 +371,8 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 			return SendResult(OUTCOME_REAPPROVAL, "Balances changed and the message was edited by hand")
 
 	drafts.set_system_status(draft.name, SENDING, None, last_attempt_on=now)
+	if channel == CHANNEL_WHATSAPP:
+		return whatsapp_sending.send(draft, settings, now)
 	payload = build_email_payload(draft, settings)
 
 	# Last-moment safety checks: kill switch and dry run are re-read from the database.
@@ -352,6 +394,7 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 			provider_response=drafts.payload_json({"dry_run": True, "sent": False}),
 			error=None,
 		)
+		_log_email(draft, payload, message_log.L_DRY_RUN, is_dry_run=True)
 		return SendResult(OUTCOME_DRY_RUN)
 
 	unsubscribed = unsubscribed_emails(payload["recipients"] + payload["cc"], draft.name)
@@ -362,6 +405,7 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 		drafts.set_system_status(
 			draft.name, FAILED, reason, error=reason, sent_payload=drafts.payload_json(payload)
 		)
+		_log_email(draft, payload, message_log.L_FAILED, error=reason)
 		return SendResult(OUTCOME_FAILED, reason)
 
 	try:
@@ -385,6 +429,7 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 			sent_payload=drafts.payload_json(payload),
 		)
 		frappe.log_error(title=f"Due Nudge: email failed for {draft.name}")
+		_log_email(draft, payload, message_log.L_FAILED, error="Email could not be queued")
 		return SendResult(OUTCOME_FAILED, "Email could not be queued")
 
 	queue_name = getattr(queue, "name", None)
@@ -413,7 +458,41 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 		),
 		error=None,
 	)
+	_log_email(draft, payload, message_log.L_QUEUED, queue_name=queue_name, to=to + cc)
 	return SendResult(OUTCOME_QUEUED)
+
+
+def _log_email(
+	draft, payload: dict, status: str, *, is_dry_run=False, error=None, queue_name=None, to=None
+) -> None:
+	from types import SimpleNamespace
+
+	result = (
+		SimpleNamespace(
+			message_id=queue_name,
+			queue_id=None,
+			request_id=None,
+			error_code=None,
+			error_message=None,
+			request=None,
+			response={"email_queue": queue_name},
+		)
+		if queue_name
+		else None
+	)
+	message_log.log_outbound(
+		draft,
+		status,
+		channel=CHANNEL_EMAIL,
+		email=", ".join(to or payload["recipients"] + payload["cc"]),
+		content=payload["message"],
+		message_type="email",
+		provider="Email Queue",
+		result=result,
+		is_dry_run=is_dry_run,
+		error=error,
+		request=payload,
+	)
 
 
 def _sender_address(email_account: str | None) -> str | None:
@@ -440,7 +519,7 @@ def process_send_queue(
 	import time
 
 	settings = get_settings()
-	gate = guards.sending_allowed(settings)
+	gate = guards.sending_allowed(settings, channel=None)
 	if not gate.ok:
 		return {}
 	started = time.monotonic()
@@ -509,6 +588,7 @@ def reconcile_email_status(stuck_minutes: int = 30) -> dict[str, int]:
 				"The mail server accepted the email",
 				provider_response=drafts.payload_json({"email_queue": queue.name, "status": queue.status}),
 			)
+			_update_email_log(queue.name, message_log.L_SENT)
 			counts[SENT] += 1
 		elif queue and queue.status in QUEUE_FAILED:
 			reason = f"The email could not be delivered (email queue {queue.status})"
@@ -521,12 +601,18 @@ def reconcile_email_status(stuck_minutes: int = 30) -> dict[str, int]:
 					{"email_queue": queue.name, "status": queue.status, "error": queue.error}
 				),
 			)
+			_update_email_log(queue.name, message_log.L_FAILED, error=queue.error or reason)
 			counts[FAILED] += 1
 		elif not queue and d.modified < cutoff:
 			reason = "Interrupted while sending; nothing was queued. Review and Retry."
 			drafts.set_system_status(d.name, FAILED, reason, error=reason)
 			counts[FAILED] += 1
 	return counts
+
+
+def _update_email_log(queue_name: str, status: str, error: str | None = None) -> None:
+	for row in message_log.logs_for_message(queue_name):
+		message_log.update_status(row.name, status, error=error)
 
 
 def halt_queued_emails(reason: str = "Stopped by Due Nudge kill switch") -> int:
@@ -545,6 +631,7 @@ def halt_queued_emails(reason: str = "Stopped by Due Nudge kill switch") -> int:
 	)
 	for row in rows:
 		frappe.db.set_value("Email Queue", row.name, {"status": "Error", "error": reason})
+		_update_email_log(row.name, message_log.L_FAILED, error=reason)
 		# SENT: drafts queued before To-Do 6, which were marked Sent on queueing.
 		if frappe.db.get_value("Collection Draft", row.reference_name, "status") in (SENDING, SENT):
 			drafts.set_system_status(row.reference_name, FAILED, reason, error=reason)
