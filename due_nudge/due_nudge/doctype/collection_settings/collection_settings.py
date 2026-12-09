@@ -24,6 +24,7 @@ class CollectionSettings(Document):
 					frappe.throw(
 						_("Row {0}: {1} cannot be negative.").format(row.idx, row.meta.get_label(fieldname))
 					)
+		self.validate_whatsapp()
 		groups = [row.customer_group for row in self.group_defaults]
 		if len(groups) != len(set(groups)):
 			frappe.throw(_("Each customer group can appear only once in Customer Group Defaults."))
@@ -34,6 +35,16 @@ class CollectionSettings(Document):
 				),
 				indicator="orange",
 			)
+
+	def validate_whatsapp(self):
+		code = (self.default_country_code or "").strip().lstrip("+")
+		if code and not code.isdigit():
+			frappe.throw(_("Default Country Code must be digits only, e.g. 91."))
+		self.default_country_code = code
+		self.whats91_sender_id = "".join(c for c in (self.whats91_sender_id or "") if c.isdigit())
+		if not self.whatsapp_paused:
+			self.whatsapp_paused_reason = None
+			self.whatsapp_paused_on = None
 
 	def on_update(self):
 		if self.kill_switch and self.has_value_changed("kill_switch"):

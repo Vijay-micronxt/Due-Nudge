@@ -85,6 +85,15 @@ def setup() -> None:
 # including ones a user turned off, are never changed.
 SETTINGS_DEFAULTS = {
 	"executives_can_approve": 1,  # D-6
+	# Phase 2: WhatsApp
+	"whatsapp_provider": "Dry Run",
+	"default_country_code": "91",
+	"whatsapp_require_opt_in": 1,
+	"allow_free_text_in_window": 1,
+	"whats91_base_url": "https://graph.whats91.com/api/v2",
+	"webhook_verification_header": "X-Due-Nudge-Token",
+	"opt_out_keywords": "STOP\nSTOP ALL\nUNSUBSCRIBE\nNOT INTERESTED",
+	"opt_in_keywords": "START\nSUBSCRIBE\nINTERESTED",
 }
 
 

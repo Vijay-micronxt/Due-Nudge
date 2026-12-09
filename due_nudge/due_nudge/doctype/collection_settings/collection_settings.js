@@ -11,7 +11,57 @@ frappe.ui.form.on("Collection Settings", {
 				"orange"
 			);
 		}
-		if (frappe.user.has_role(["Collections Manager", "System Manager"])) {
+		if (frm.doc.whatsapp_paused) {
+			frm.dashboard.set_headline_alert(
+				__("WhatsApp is paused: {0}", [frm.doc.whatsapp_paused_reason || ""]),
+				"red"
+			);
+		}
+		const is_manager = frappe.user.has_role(["Collections Manager", "System Manager"]);
+		if (is_manager && frm.doc.whatsapp_provider === "Whats91") {
+			frm.add_custom_button(
+				__("Test Connection"),
+				() =>
+					frappe
+						.call("due_nudge.whatsapp_admin.test_whatsapp_connection")
+						.then(({ message: r }) =>
+							frappe.msgprint({
+								title: __("Whats91"),
+								message: r.message,
+								indicator: r.ok ? "green" : "red",
+							})
+						),
+				__("WhatsApp")
+			);
+			frm.add_custom_button(
+				__("Register Webhook"),
+				() =>
+					frappe.confirm(
+						__(
+							"Create or update the Whats91 webhook for {0}? A new verification token is generated.",
+							[frappe.urllib.get_base_url()]
+						),
+						() =>
+							frappe
+								.call("due_nudge.whatsapp_admin.register_whatsapp_webhook")
+								.then(() => frm.reload_doc())
+					),
+				__("WhatsApp")
+			);
+			frm.add_custom_button(
+				__("Sync Templates"),
+				() =>
+					frappe
+						.call("due_nudge.whatsapp_templates.sync_templates")
+						.then(({ message: r }) =>
+							frappe.msgprint(
+								__("Templates synced: {0} added, {1} updated.", [r.added, r.updated])
+							)
+						),
+				__("WhatsApp")
+			);
+		}
+		if (is_manager) {
 			frm.add_custom_button(__("Run Scan Now"), () => {
 				if (frm.is_dirty()) {
 					frappe.msgprint(__("Save the settings first."));
