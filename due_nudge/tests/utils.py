@@ -25,6 +25,8 @@ EXTERNAL_DOCTYPES = [
 	"Email Template",
 	"Holiday List",
 	"Language",
+	"Payment Entry",
+	"Payment Request",
 	"Sales Invoice",
 	"User",
 ]
@@ -65,7 +67,15 @@ class DueNudgeTestCase(FrappeTestCase):
 			whatsapp_paused=0,
 			whatsapp_paused_reason=None,
 			default_country_code="91",
+			payment_links_enabled=0,
+			payment_gateway_account=None,
+			payment_links_in_dry_run=0,
+			payment_link_expiry_days=7,
+			thank_you_enabled=0,
+			thank_you_email_template=None,
+			thank_you_whatsapp_template=None,
 		)
+		frappe.flags.dn_settle_now = False
 
 	def tearDown(self):
 		frappe.db.rollback(save_point="dn_test")

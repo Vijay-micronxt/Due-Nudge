@@ -85,6 +85,7 @@ def records_for_lines(lines: Iterable[dict]) -> list[frappe._dict]:
 			"due_date",
 			"stage",
 			"draft",
+			"released_after_part_payment",
 		],
 	)
 
@@ -106,6 +107,8 @@ def blocking_index(
 				blocked.add(key)
 		elif r["status"] in (R_FAILED, R_REJECTED):
 			blocked.add(key)
+		elif r["status"] == R_SENT and r.get("released_after_part_payment"):
+			continue  # part paid since, and the rule allows the same stage again
 		elif r["status"] == R_SENT and (not r.get("is_dry_run") or dry_run_on):
 			blocked.add(key)
 	return blocked
@@ -128,6 +131,7 @@ def create_records(draft, lines_with_rules: list[tuple[dict, dict]]) -> list[str
 				"sales_invoice": line["sales_invoice"],
 				"schedule_row": line.get("schedule_row") or "",
 				"due_date": line["due_date"],
+				"outstanding_at_reminder": line.get("outstanding_amount"),
 				"stage": rule["stage_name"],
 				"rule": rule["name"],
 				"days_offset": int(rule.get("days_offset") or 0),
@@ -213,6 +217,41 @@ def cancel_lines(draft_name: str, keep_line_keys: set[tuple]) -> None:
 	):
 		if line_key(r) not in keep_line_keys:
 			_update([r.name], R_CANCELLED, keep_key=False)
+
+
+def release_after_part_payment(sales_invoices: Iterable[str]) -> list[str]:
+	"""Sent reminders whose line was part paid since, under a rule that allows the same
+	stage again (Collection Rule "Remind Again After Part Payment"). Their key is cleared,
+	so the next scan can remind the line at that stage for what is left.
+	"""
+	from due_nudge import instalments
+
+	invoices = sorted(set(sales_invoices))
+	if not invoices:
+		return []
+	rules = set(
+		frappe.get_all("Collection Rule", filters={"remind_again_after_part_payment": 1}, pluck="name")
+	)
+	if not rules:
+		return []
+	released = []
+	for si in invoices:
+		live = instalments.live_outstanding_by_line(si)
+		for r in frappe.get_all(
+			DOCTYPE,
+			filters={
+				"sales_invoice": si,
+				"status": R_SENT,
+				"released_after_part_payment": 0,
+				"rule": ["in", list(rules)],
+			},
+			fields=["name", "schedule_row", "outstanding_at_reminder"],
+		):
+			now_due = live.get(r.schedule_row or "", 0) if r.schedule_row else sum(live.values())
+			if 0 < now_due < float(r.outstanding_at_reminder or 0) - 0.005:
+				frappe.db.set_value(DOCTYPE, r.name, {"released_after_part_payment": 1, "dedupe_key": None})
+				released.append(r.name)
+	return released
 
 
 def stage_of_draft(draft_name: str) -> frappe._dict | None:

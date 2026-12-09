@@ -28,6 +28,10 @@ scheduler_events = {
 		"due_nudge.sending.reconcile_email_status",
 		"due_nudge.whatsapp_sending.reconcile_whatsapp_status",
 		"due_nudge.drafts.expire_stale_drafts",
+		"due_nudge.settlement.process_thank_yous",
+	],
+	"daily": [
+		"due_nudge.payments.expire_links",
 	],
 }
 
@@ -180,11 +184,17 @@ required_apps = ["erpnext"]
 # ---------------
 # Hook on document methods and events
 
+_SETTLEMENT = "due_nudge.settlement.on_settlement"
+
 doc_events = {
 	"Customer": {
 		"before_rename": "due_nudge.customer_events.before_rename",
 		"after_rename": "due_nudge.customer_events.after_rename",
-	}
+	},
+	# Stop chasing when money arrives, and resume when a settlement is cancelled (Phase 3).
+	"Payment Entry": {"on_submit": _SETTLEMENT, "on_cancel": _SETTLEMENT},
+	"Journal Entry": {"on_submit": _SETTLEMENT, "on_cancel": _SETTLEMENT},
+	"Sales Invoice": {"on_submit": _SETTLEMENT, "on_cancel": _SETTLEMENT},
 }
 
 # doc_events = {
