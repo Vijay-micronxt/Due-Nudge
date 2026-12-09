@@ -17,6 +17,8 @@
   "sales_invoice",
   "schedule_row",
   "due_date",
+  "outstanding_at_reminder",
+  "released_after_part_payment",
   "sb_stage",
   "stage",
   "rule",
@@ -104,6 +106,21 @@
    "reqd": 1
   },
   {
+   "fieldname": "outstanding_at_reminder",
+   "fieldtype": "Currency",
+   "label": "Outstanding When Reminded",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Set when the customer paid part of this line after the reminder and the rule allows the same stage again.",
+   "fieldname": "released_after_part_payment",
+   "fieldtype": "Check",
+   "label": "Released After Part Payment",
+   "read_only": 1
+  },
+  {
    "fieldname": "sb_stage",
    "fieldtype": "Section Break",
    "label": "Stage"
@@ -173,7 +190,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 03:57:38.797057",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Reminder",

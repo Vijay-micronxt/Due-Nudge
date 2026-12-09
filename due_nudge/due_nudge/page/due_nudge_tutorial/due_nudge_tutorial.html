@@ -35,6 +35,7 @@
 			<li><a href="#dn-run">Reading a Collection Run</a></li>
 			<li><a href="#dn-faq">Common questions</a></li>
 			<li><a href="#dn-whatsapp">WhatsApp</a></li>
+			<li><a href="#dn-pay">Payment links and payments</a></li>
 		</ol>
 	</div>
 
@@ -191,7 +192,8 @@
 	<h3>The draft came back to Pending Approval by itself.</h3>
 	<p>A payment changed the amounts after approval and the text had been edited by hand. Check the new figures and approve again.</p>
 	<h3>The customer paid. Will they still get the email?</h3>
-	<p>No. Balances are checked right before sending; a fully paid draft is cancelled with the reason.</p>
+	<p>No. When a payment, journal entry or credit note is submitted, open drafts are expired (fully paid) or trimmed
+		(partly paid) at once, and balances are checked again right before sending.</p>
 	<h3>I made a mistake in an approved draft.</h3>
 	<p>Use <b>Cancel</b> with a reason. The next scan makes a new draft for the same step if the invoice is still open.</p>
 
@@ -218,4 +220,24 @@
 		hours of the customer&rsquo;s last message you can answer with <b>Reply on WhatsApp</b>; after that only templates can be sent.</p>
 	<p><b>WhatsApp paused?</b> Due Nudge pauses WhatsApp for everyone when the provider refuses sends for the account (for
 		example an empty wallet) and tells the Collections Managers. Fix the account, then untick <i>WhatsApp Paused</i>.</p>
+
+	<h2 id="dn-pay">10. Payment links and payments</h2>
+	<p><b>Links are made when the message is sent</b>, never typed: each invoice gets an ERPNext Payment Request for what
+		is due on it now, through the gateway in Collection Settings. On the draft you see <i>(link added when sent)</i>;
+		after sending, <b>Payment Links</b> on the draft says how many links were made, and the links are listed in
+		<b>Collection Payment Link</b>.</p>
+	<p><b>Email</b> shows a <i>Pay now</i> link on each invoice. <b>WhatsApp</b> gets one link: straight to checkout for a
+		single invoice, or to a pay page that lists all invoices of the reminder with their amounts due today.</p>
+	<p><b>If a link cannot be made</b> (gateway down, wrong settings) the reminder still goes out without it, and the draft
+		says which invoice had no link and why.</p>
+	<p><b>Amounts change.</b> When an amount due changes (part payment, credit note), the old link is cancelled and the next
+		reminder gets a new one, so nobody can pay an old, higher amount. Links also expire after the days set in
+		Collection Settings.</p>
+	<p><b>Payments stop the chasing.</b> A Payment Entry, Journal Entry or credit note against the invoices expires or trims
+		open drafts at once. If it is cancelled later, the next scan reminds at the step the invoice had reached. After a part
+		payment the next reminder is the next step, unless the rule has <i>Remind Again After Part Payment</i> ticked.</p>
+	<p><b>Thank-you</b> (off by default): customers we reminded get a short thank-you after a payment, within the same rules
+		as reminders (dry run, kill switch, quiet hours, do-not-contact, daily cap). See <b>Collection Thank You</b>.</p>
+	<p><b>In dry run</b> no Payment Request is made unless <i>Make Links in Dry Run</i> is ticked; use that only with a test
+		(sandbox) gateway account.</p>
 </div>

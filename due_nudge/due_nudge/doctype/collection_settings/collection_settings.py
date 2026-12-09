@@ -25,6 +25,7 @@ class CollectionSettings(Document):
 						_("Row {0}: {1} cannot be negative.").format(row.idx, row.meta.get_label(fieldname))
 					)
 		self.validate_whatsapp()
+		self.validate_payments()
 		groups = [row.customer_group for row in self.group_defaults]
 		if len(groups) != len(set(groups)):
 			frappe.throw(_("Each customer group can appear only once in Customer Group Defaults."))
@@ -45,6 +46,43 @@ class CollectionSettings(Document):
 		if not self.whatsapp_paused:
 			self.whatsapp_paused_reason = None
 			self.whatsapp_paused_on = None
+
+	def validate_payments(self):
+		if self.payment_links_enabled and not self.payment_gateway_account:
+			frappe.throw(_("Choose a Payment Gateway Account to turn on payment links."))
+		if (self.payment_link_expiry_days or 0) < 1:
+			self.payment_link_expiry_days = 7
+		if not self.thank_you_enabled:
+			return
+		if not self.thank_you_email_template and not self.thank_you_whatsapp_template:
+			frappe.throw(_("Choose a thank-you Email Template or WhatsApp Template, or turn thank-you off."))
+		if self.thank_you_whatsapp_template:
+			t = frappe.db.get_value(
+				"Collection WhatsApp Template",
+				self.thank_you_whatsapp_template,
+				[
+					"status",
+					"body_parameter_count",
+					"header_parameter_count",
+					"button_parameter_count",
+					"header_format",
+				],
+				as_dict=True,
+			)
+			if t.status != "APPROVED":
+				frappe.throw(_("The thank-you WhatsApp template must be APPROVED."))
+			if (
+				t.header_parameter_count
+				or t.button_parameter_count
+				or t.header_format in ("Image", "Video", "Document")
+			):
+				frappe.throw(_("The thank-you WhatsApp template must have placeholders in the body only."))
+			if int(t.body_parameter_count or 0) != 2:
+				frappe.throw(
+					_(
+						"The thank-you WhatsApp template needs exactly 2 placeholders: {{1}} customer name, {{2}} amount received."
+					)
+				)
 
 	def on_update(self):
 		if self.kill_switch and self.has_value_changed("kill_switch"):

@@ -12,6 +12,7 @@ from due_nudge.constants import (
 	COLLECTIONS_EXECUTIVE,
 	COLLECTIONS_MANAGER,
 	DEFAULT_EMAIL_TEMPLATE,
+	DEFAULT_THANK_YOU_TEMPLATE,
 	DELIVERED,
 	DRAFT,
 	EXPIRED,
@@ -61,8 +62,16 @@ DEFAULT_TEMPLATE_BODY = """<p>Dear {{ contact_name or customer_name }},</p>
 <p>This is a reminder about the following invoice(s) from {{ company }}:</p>
 {{ invoice_table }}
 <p><b>Total outstanding: {{ total_outstanding_formatted }}</b></p>
-<p>If you have already paid, please ignore this message or reply with the payment details so we can update our records.</p>
+{% if payment_link %}<p><a href="{{ payment_link }}">Pay online</a></p>
+{% endif %}<p>If you have already paid, please ignore this message or reply with the payment details so we can update our records.</p>
 <p>Thank you,<br>{{ company }}</p>
+"""
+
+
+THANK_YOU_SUBJECT = "Thank you for your payment - {{ company }}"
+THANK_YOU_BODY = """<p>Dear {{ contact_name or customer_name }},</p>
+<p>We have received your payment of {{ amount_received_formatted }}. Thank you.</p>
+<p>{{ company }}</p>
 """
 
 
@@ -81,6 +90,7 @@ def setup() -> None:
 	ensure_workflow()
 	ensure_settings_defaults()
 	ensure_default_email_template()
+	ensure_thank_you_template()
 
 
 # Collection Settings values set when the site has none stored yet. A Single's
@@ -278,8 +288,19 @@ def grant_erpnext_read_permissions() -> list[tuple[str, str]]:
 	return granted
 
 
+# The default body before Phase 3 (no payment link). Upgraded only if nobody edited it.
+PHASE1_TEMPLATE_BODY = DEFAULT_TEMPLATE_BODY.replace(
+	'{% if payment_link %}<p><a href="{{ payment_link }}">Pay online</a></p>\n{% endif %}', ""
+)
+
+
 def ensure_default_email_template() -> None:
 	if frappe.db.exists("Email Template", DEFAULT_EMAIL_TEMPLATE):
+		current = frappe.db.get_value("Email Template", DEFAULT_EMAIL_TEMPLATE, "response_html")
+		if (current or "").strip() == PHASE1_TEMPLATE_BODY.strip():
+			frappe.db.set_value(
+				"Email Template", DEFAULT_EMAIL_TEMPLATE, "response_html", DEFAULT_TEMPLATE_BODY
+			)
 		return
 	frappe.get_doc(
 		{
@@ -288,5 +309,20 @@ def ensure_default_email_template() -> None:
 			"subject": DEFAULT_TEMPLATE_SUBJECT,
 			"use_html": 1,
 			"response_html": DEFAULT_TEMPLATE_BODY,
+		}
+	).insert(ignore_permissions=True)
+
+
+def ensure_thank_you_template() -> None:
+	"""Default for Collection Settings > Thank-you Email Template (thank-you is off by default)."""
+	if frappe.db.exists("Email Template", DEFAULT_THANK_YOU_TEMPLATE):
+		return
+	frappe.get_doc(
+		{
+			"doctype": "Email Template",
+			"name": DEFAULT_THANK_YOU_TEMPLATE,
+			"subject": THANK_YOU_SUBJECT,
+			"use_html": 1,
+			"response_html": THANK_YOU_BODY,
 		}
 	).insert(ignore_permissions=True)

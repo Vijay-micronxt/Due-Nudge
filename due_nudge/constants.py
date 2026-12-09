@@ -36,3 +36,4 @@ PROVIDER_DRY_RUN = "Dry Run"
 PROVIDER_WHATS91 = "Whats91"
 
 DEFAULT_EMAIL_TEMPLATE = "Due Nudge - Payment Reminder"
+DEFAULT_THANK_YOU_TEMPLATE = "Due Nudge - Thank You"

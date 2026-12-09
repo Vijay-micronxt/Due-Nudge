@@ -50,6 +50,15 @@
   "webhook_verification_header",
   "webhook_verification_token",
   "webhook_signing_secret",
+  "sb_payments",
+  "payment_links_enabled",
+  "payment_gateway_account",
+  "payment_link_expiry_days",
+  "payment_links_in_dry_run",
+  "cb_payments",
+  "thank_you_enabled",
+  "thank_you_email_template",
+  "thank_you_whatsapp_template",
   "sb_groups",
   "group_defaults",
   "sb_status",
@@ -328,6 +337,69 @@
    "fieldname": "webhook_signing_secret",
    "fieldtype": "Password",
    "label": "Signing Secret"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sb_payments",
+   "fieldtype": "Section Break",
+   "label": "Payment Links"
+  },
+  {
+   "default": "0",
+   "description": "Add a payment link for each invoice to reminders (ERPNext Payment Request through the gateway below). Links are made when the message is sent.",
+   "fieldname": "payment_links_enabled",
+   "fieldtype": "Check",
+   "label": "Payment Links Enabled"
+  },
+  {
+   "depends_on": "payment_links_enabled",
+   "fieldname": "payment_gateway_account",
+   "fieldtype": "Link",
+   "label": "Payment Gateway Account",
+   "mandatory_depends_on": "payment_links_enabled",
+   "options": "Payment Gateway Account"
+  },
+  {
+   "default": "7",
+   "depends_on": "payment_links_enabled",
+   "description": "Older links are cancelled and never reused; the next reminder gets a new one.",
+   "fieldname": "payment_link_expiry_days",
+   "fieldtype": "Int",
+   "label": "Payment Link Expiry (Days)"
+  },
+  {
+   "default": "0",
+   "depends_on": "payment_links_enabled",
+   "description": "Off: in dry run no Payment Request is made and messages show the pay page address only. Turn on only with a sandbox (test) gateway account.",
+   "fieldname": "payment_links_in_dry_run",
+   "fieldtype": "Check",
+   "label": "Make Links in Dry Run"
+  },
+  {
+   "fieldname": "cb_payments",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "A short thank-you to customers who were reminded and then paid. Same send rules as reminders (dry run, kill switch, quiet hours, do-not-contact).",
+   "fieldname": "thank_you_enabled",
+   "fieldtype": "Check",
+   "label": "Send Thank-you After Payment"
+  },
+  {
+   "depends_on": "thank_you_enabled",
+   "fieldname": "thank_you_email_template",
+   "fieldtype": "Link",
+   "label": "Thank-you Email Template",
+   "options": "Email Template"
+  },
+  {
+   "depends_on": "thank_you_enabled",
+   "description": "Placeholders: {{1}} customer name, {{2}} amount received. Leave empty to thank by email only.",
+   "fieldname": "thank_you_whatsapp_template",
+   "fieldtype": "Link",
+   "label": "Thank-you WhatsApp Template",
+   "options": "Collection WhatsApp Template"
   },
   {
    "collapsible": 1,
