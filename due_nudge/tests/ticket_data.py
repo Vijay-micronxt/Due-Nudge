@@ -5,6 +5,7 @@ has developer_mode or allow_tests on, so it cannot be pointed at a live site by 
 
     bench --site duenudge.test execute due_nudge.tests.ticket_data.create
     bench --site duenudge.test execute due_nudge.tests.ticket_data.create_bulk --kwargs "{'invoices': 5000}"
+    bench --site duenudge.test execute due_nudge.tests.ticket_data.create_whatsapp   (Phase 2)
 
 Both are safe to run again: existing records are reused, not duplicated.
 Settings are left in Manual mode with dry-run on, so nothing is ever sent.
@@ -129,6 +130,149 @@ def create() -> dict:
 	apply_settings()
 	frappe.db.commit()
 	return summary
+
+
+# Phase 2 (docs/tickets/PHASE2_TICKET.md). Dummy numbers: WhatsApp stays on the Dry Run
+# provider. Before any live test, set due_nudge_whatsapp_test_number in site_config.json so
+# every real send goes to your own test phone instead.
+WA_TEMPLATE = "dn_payment_reminder"
+WA_BODY = (
+	"Dear {{1}}, {{2}} invoice(s) totalling {{3}} are overdue with {{4}}. "
+	"The statement is attached. Please pay at the earliest or reply if already paid."
+)
+WA_MAPPING = ["Customer Name", "Invoice Count", "Total Outstanding", "Company"]
+WA_CUSTOMERS = [
+	# Valid number, opted in: WhatsApp.
+	{
+		"key": "WA1",
+		"name": "Nu WhatsApp Traders",
+		"mobile": "+91 90000 00001",
+		"consent": "Opted in",
+		"invoices": [(10, 18000)],
+	},
+	# Opted in but no valid number: email instead.
+	{
+		"key": "WA2",
+		"name": "Xi No Number Stores",
+		"mobile": None,
+		"consent": "Opted in",
+		"invoices": [(12, 9000)],
+	},
+	# Number, but opted out: email instead.
+	{
+		"key": "WA3",
+		"name": "Omicron Opted Out",
+		"mobile": "+91 90000 00003",
+		"consent": "Opted out",
+		"invoices": [(9, 7000)],
+	},
+	# Number, consent never recorded: email while opt-in is required.
+	{
+		"key": "WA4",
+		"name": "Rho Consent Unknown",
+		"mobile": "+91 90000 00004",
+		"consent": None,
+		"invoices": [(15, 11000)],
+	},
+	# 30 invoices: the WhatsApp message stays short (count and total), the PDF lists them.
+	{
+		"key": "WA5",
+		"name": "Pi Bulk WhatsApp",
+		"mobile": "+91 90000 00005",
+		"consent": "Opted in",
+		"invoices": [(1 + round(i * 89 / 29), 1000 + 250 * i) for i in range(30)],
+	},
+	# Same number as WA1: an incoming message from it matches two customers (review).
+	{
+		"key": "WA6",
+		"name": "Sigma Shared Number",
+		"mobile": "90000 00001",
+		"consent": None,
+		"invoices": [(5, 4000)],
+	},
+]
+
+
+def create_whatsapp() -> dict:
+	"""Phase 2 data: a local copy of an approved template, WhatsApp customers, rules on
+	"WhatsApp, else Email", WhatsApp on with the Dry Run provider. Run create() first."""
+	_check_site()
+	company = ensure_company()
+	ensure_whatsapp_template()
+	summary = {"company": company, "customers": {}, "template": WA_TEMPLATE}
+	for spec in WA_CUSTOMERS:
+		customer = ensure_customer(spec["name"], DEALERS)
+		contact = frappe.db.get_value("Customer", customer, "customer_primary_contact")
+		if spec["mobile"] and contact and not frappe.db.get_value("Contact", contact, "mobile_no"):
+			doc = frappe.get_doc("Contact", contact)
+			doc.append("phone_nos", {"phone": spec["mobile"], "is_primary_mobile_no": 1})
+			doc.save(ignore_permissions=True)
+		if not frappe.db.exists("Sales Invoice", {"customer": customer, "company": company, "docstatus": 1}):
+			for days_overdue, amount in spec["invoices"]:
+				make_invoice(customer, company, amount, days_overdue)
+		if spec["consent"]:
+			ensure_profile(
+				customer,
+				whatsapp_consent=spec["consent"],
+				whatsapp_consent_source="Signed form"
+				if spec["consent"] == "Opted in"
+				else "Customer message",
+				whatsapp_consent_note="Ticket test data",
+			)
+		summary["customers"][spec["key"]] = customer
+	summary["rules"] = ensure_whatsapp_rules()
+	settings = frappe.get_single("Collection Settings")
+	settings.update(
+		{
+			"whatsapp_enabled": 1,
+			"whatsapp_provider": "Dry Run",
+			"whatsapp_require_opt_in": 1,
+			"default_country_code": "91",
+			"dry_run": 1,
+		}
+	)
+	settings.save(ignore_permissions=True)
+	frappe.db.commit()
+	return summary
+
+
+def ensure_whatsapp_template() -> str:
+	"""A local stand-in for an approved Whats91 template. Sync Templates replaces it with the real one."""
+	if not frappe.db.exists("Collection WhatsApp Template", WA_TEMPLATE):
+		frappe.get_doc(
+			{
+				"doctype": "Collection WhatsApp Template",
+				"template_name": WA_TEMPLATE,
+				"language": "en",
+				"category": "UTILITY",
+				"status": "APPROVED",
+				"header_format": "Document",
+				"body_text": WA_BODY,
+			}
+		).insert(ignore_permissions=True)
+	return WA_TEMPLATE
+
+
+def ensure_whatsapp_rules() -> list[str]:
+	"""Every ticket rule goes "WhatsApp, else Email" with the template and its value map."""
+	names = []
+	for stage, _offset, group, _priority in RULES:
+		name = frappe.db.get_value(
+			"Collection Rule", {"stage_name": stage, "applies_to_group": group or ("is", "not set")}
+		)
+		if not name:
+			continue
+		rule = frappe.get_doc("Collection Rule", name)
+		rule.channel = "WhatsApp, else Email"
+		rule.whatsapp_template = WA_TEMPLATE
+		rule.attach_statement = 1
+		rule.set(
+			"whatsapp_variables",
+			[{"position": i, "source": source} for i, source in enumerate(WA_MAPPING, start=1)],
+		)
+		rule.save(ignore_permissions=True)
+		names.append(name)
+	return names
 
 
 def create_bulk(invoices: int = 5000, per_customer: int = 10, worker: int = 0, workers: int = 1) -> dict:

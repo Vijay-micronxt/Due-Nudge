@@ -22,6 +22,23 @@ bench --site <site> install-app due_nudge
 - `enabled` is off and `dry_run` is on in Collection Settings after install.
 - Every draft needs manual approval (Semi-auto and Autopilot arrive in Phase 5).
 - The kill switch stops all sending, including Due Nudge emails already in the email queue.
+- WhatsApp is off and its provider is "Dry Run" after install; an opt-in is required before a
+  customer gets WhatsApp.
+
+## WhatsApp (Phase 2)
+
+1. Collection Settings > WhatsApp: tick WhatsApp Channel Enabled, choose provider Whats91, paste the
+   API token (a password field; never put it in git or site files you commit), set the Sender Number.
+2. **Test Connection**, then **Sync Templates** (copies Meta-approved templates and their placeholders).
+3. **Register Webhook** subscribes `https://<site>/api/method/due_nudge.webhooks.whats91` to status,
+   incoming-message and template events, and stores the verification token and signing secret.
+4. On each Collection Rule, choose a channel, the template, and what fills each placeholder.
+5. Record opt-ins on the Customer Collection Profile, or in bulk from the Customer list
+   (Actions > Mark WhatsApp Opt-in).
+
+For a test on a live Whats91 account, set `due_nudge_whatsapp_test_number` in the site config:
+every real WhatsApp message then goes to that number. The statement PDF needs `wkhtmltopdf`,
+which a standard bench already has.
 
 ## Tutorial
 
@@ -55,6 +72,7 @@ unless `developer_mode` or `allow_tests` is on.
 ```bash
 bench --site <test-site> execute due_nudge.tests.ticket_data.create
 bench --site <test-site> execute due_nudge.tests.ticket_data.create_bulk
+bench --site <test-site> execute due_nudge.tests.ticket_data.create_whatsapp
 ```
 
 `create` makes the company "Due Nudge Demo Pvt Ltd" (India, INR), the Dealers and
@@ -64,13 +82,17 @@ customer), the ticket's rules (other rules
 are disabled, not deleted), a holiday list with tomorrow as a holiday, and the
 ticket's settings (Manual, dry-run on, quiet hours 21:00 to 08:00, cap 1).
 `create_bulk` adds 5,000 invoices over 500 "DN Bulk" customers for the performance
-test. Both can be run again without creating duplicates. Manual test steps are in
-`docs/tickets/PHASE1_TEST_STEPS.md`.
+test. `create_whatsapp` (Phase 2) adds WhatsApp customers WA1 to WA6 (opted in, no number,
+opted out, consent unknown, 30 invoices, shared number), a local approved template, and
+switches the ticket rules to "WhatsApp, else Email" with WhatsApp on the Dry Run provider.
+All can be run again without creating duplicates. Manual test steps are in
+`docs/tickets/PHASE1_TEST_STEPS.md` and `docs/tickets/PHASE2_TEST_STEPS.md`.
 
 ## Uninstalling
 
 `bench --site <site> uninstall-app due_nudge` removes the Due Nudge DocTypes and their
-data (settings, rules, profiles, drafts, runs) and the Collection Approval Queue report.
+data (settings, rules, profiles, drafts, runs, WhatsApp templates, message log) and the
+Collection Approval Queue report.
 ERPNext records are not touched; the app adds no custom fields to them.
 
 These records are created at install as ordinary documents, and they **stay** after

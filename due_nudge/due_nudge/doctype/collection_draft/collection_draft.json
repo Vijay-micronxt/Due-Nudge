@@ -32,7 +32,13 @@
   "recipients",
   "cc",
   "recipients_edited",
+  "whatsapp_number",
+  "whatsapp_number_edited",
+  "whatsapp_number_source",
   "email_template",
+  "whatsapp_template",
+  "attach_statement",
+  "whatsapp_parameters",
   "subject",
   "body",
   "body_edited",
@@ -58,6 +64,9 @@
   "sent_to",
   "last_attempt_on",
   "provider_message_id",
+  "provider_request_id",
+  "delivered_on",
+  "read_on",
   "cb5",
   "pre_send_outstanding",
   "error",
@@ -73,7 +82,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Draft\nPending Approval\nApproved\nSending\nSent\nFailed\nCancelled\nExpired",
+   "options": "Draft\nPending Approval\nApproved\nSending\nSent\nDelivered\nRead\nFailed\nCancelled\nExpired",
    "read_only": 1
   },
   {
@@ -124,8 +133,10 @@
    "default": "Email",
    "fieldname": "channel",
    "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
    "label": "Channel",
-   "options": "Email",
+   "options": "Email\nWhatsApp",
    "read_only": 1
   },
   {
@@ -206,18 +217,21 @@
    "label": "Message"
   },
   {
+   "depends_on": "eval:doc.channel!='WhatsApp'",
    "description": "Comma-separated email addresses.",
    "fieldname": "recipients",
    "fieldtype": "Small Text",
    "label": "Recipients"
   },
   {
+   "depends_on": "eval:doc.channel!='WhatsApp'",
    "fieldname": "cc",
    "fieldtype": "Small Text",
    "label": "CC"
   },
   {
    "default": "0",
+   "depends_on": "eval:doc.channel!='WhatsApp'",
    "description": "Set when a person changes To or CC. Otherwise recipients are re-read from the customer's contacts at send time.",
    "fieldname": "recipients_edited",
    "fieldtype": "Check",
@@ -226,10 +240,56 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:doc.channel=='WhatsApp'",
+   "description": "Digits with country code. Re-read from the customer's contacts at send time unless edited here.",
+   "fieldname": "whatsapp_number",
+   "fieldtype": "Data",
+   "label": "WhatsApp Number"
+  },
+  {
+   "depends_on": "eval:doc.channel=='WhatsApp'",
+   "fieldname": "whatsapp_number_edited",
+   "fieldtype": "Check",
+   "label": "Number Edited by Hand",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.channel=='WhatsApp'",
+   "fieldname": "whatsapp_number_source",
+   "fieldtype": "Data",
+   "label": "Number From",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.channel!='WhatsApp'",
    "fieldname": "email_template",
    "fieldtype": "Link",
    "label": "Email Template",
    "options": "Email Template",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.channel=='WhatsApp'",
+   "fieldname": "whatsapp_template",
+   "fieldtype": "Link",
+   "label": "WhatsApp Template",
+   "options": "Collection WhatsApp Template",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.channel=='WhatsApp'",
+   "fieldname": "attach_statement",
+   "fieldtype": "Check",
+   "label": "Attach Statement PDF",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.channel=='WhatsApp'",
+   "description": "Filled from ERPNext data; rebuilt at send time from the amounts still due.",
+   "fieldname": "whatsapp_parameters",
+   "fieldtype": "Code",
+   "label": "Template Values",
+   "options": "JSON",
    "read_only": 1
   },
   {
@@ -241,7 +301,8 @@
   {
    "fieldname": "body",
    "fieldtype": "Text Editor",
-   "label": "Body"
+   "label": "Body",
+   "read_only_depends_on": "eval:doc.channel=='WhatsApp'"
   },
   {
    "collapsible": 1,
@@ -363,6 +424,26 @@
    "read_only": 1
   },
   {
+   "fieldname": "provider_request_id",
+   "fieldtype": "Data",
+   "label": "Provider Request ID",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.channel=='WhatsApp'",
+   "fieldname": "delivered_on",
+   "fieldtype": "Datetime",
+   "label": "Delivered On",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.channel=='WhatsApp'",
+   "fieldname": "read_on",
+   "fieldtype": "Datetime",
+   "label": "Read On",
+   "read_only": 1
+  },
+  {
    "fieldname": "cb5",
    "fieldtype": "Column Break"
   },
@@ -415,6 +496,7 @@
   },
   {
    "default": "0",
+   "depends_on": "eval:doc.channel!='WhatsApp'",
    "description": "Subject or body was changed by a person. Such drafts are not re-rendered automatically.",
    "fieldname": "body_edited",
    "fieldtype": "Check",
@@ -447,7 +529,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 09:31:38.876945",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Draft",

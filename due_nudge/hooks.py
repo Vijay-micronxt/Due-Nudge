@@ -14,6 +14,9 @@ after_migrate = "due_nudge.setup.install.after_migrate"
 before_tests = "due_nudge.tests.setup.before_tests"
 
 doctype_js = {"Customer": "public/js/customer.js"}
+doctype_list_js = {"Customer": "public/js/customer_list.js"}
+# Shared desk helper (bulk WhatsApp opt-in list action).
+app_include_js = "/assets/due_nudge/js/whatsapp_opt_in.js"
 
 scheduler_events = {
 	# Long queue: the scan can take more than the 5 minutes ERPNext allows a short job (To-Do 37).
@@ -23,6 +26,7 @@ scheduler_events = {
 	"hourly": [
 		"due_nudge.sending.process_send_queue",
 		"due_nudge.sending.reconcile_email_status",
+		"due_nudge.whatsapp_sending.reconcile_whatsapp_status",
 		"due_nudge.drafts.expire_stale_drafts",
 	],
 }

@@ -211,7 +211,7 @@ class TestAgingScan(DueNudgeTestCase):
 		run = self.run_scan()
 		self.assertEqual(drafts_for(customer), [])
 		self.assertGreaterEqual(run.skipped_no_email, 1)
-		self.assertIn("no usable email", run.log)
+		self.assertIn("No usable email", run.log)
 
 	def test_customer_email_field_is_not_used(self):
 		# A4: only the collections contact or the primary contact count.

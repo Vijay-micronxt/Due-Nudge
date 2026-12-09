@@ -25,6 +25,31 @@
   "sb_email",
   "email_enabled",
   "email_account",
+  "sb_whatsapp",
+  "whatsapp_enabled",
+  "whatsapp_provider",
+  "default_country_code",
+  "whatsapp_require_opt_in",
+  "allow_free_text_in_window",
+  "cb_whatsapp",
+  "whats91_api_token",
+  "whats91_sender_id",
+  "whats91_base_url",
+  "whatsapp_paused",
+  "whatsapp_paused_reason",
+  "whatsapp_paused_on",
+  "sb_whatsapp_keywords",
+  "opt_out_keywords",
+  "cb_whatsapp_keywords",
+  "opt_in_keywords",
+  "sb_whatsapp_webhook",
+  "webhook_url",
+  "webhook_uid",
+  "webhook_events",
+  "cb_whatsapp_webhook",
+  "webhook_verification_header",
+  "webhook_verification_token",
+  "webhook_signing_secret",
   "sb_groups",
   "group_defaults",
   "sb_status",
@@ -149,6 +174,162 @@
    "options": "Email Account"
   },
   {
+   "fieldname": "sb_whatsapp",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp"
+  },
+  {
+   "default": "0",
+   "fieldname": "whatsapp_enabled",
+   "fieldtype": "Check",
+   "label": "WhatsApp Channel Enabled"
+  },
+  {
+   "default": "Dry Run",
+   "description": "Dry Run only logs. Dry Run in Control above also stops every real send, whatever provider is chosen.",
+   "fieldname": "whatsapp_provider",
+   "fieldtype": "Select",
+   "label": "WhatsApp Provider",
+   "options": "Dry Run\nWhats91"
+  },
+  {
+   "default": "91",
+   "description": "Added to 10-digit numbers without a country code.",
+   "fieldname": "default_country_code",
+   "fieldtype": "Data",
+   "label": "Default Country Code"
+  },
+  {
+   "default": "1",
+   "description": "Send WhatsApp only to customers whose profile says Opted in. Others get email where the rule allows it.",
+   "fieldname": "whatsapp_require_opt_in",
+   "fieldtype": "Check",
+   "label": "Require WhatsApp Opt-in"
+  },
+  {
+   "default": "1",
+   "description": "Manual replies to a customer's WhatsApp message, only within 24 hours of their last message. Reminders always use approved templates.",
+   "fieldname": "allow_free_text_in_window",
+   "fieldtype": "Check",
+   "label": "Allow Free-text Replies in the 24-hour Window"
+  },
+  {
+   "fieldname": "cb_whatsapp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.whatsapp_provider=='Whats91'",
+   "description": "A w91_live_ token from Whats91 → Developer → API Tokens. Use a number-scoped token, and a separate one for test sites.",
+   "fieldname": "whats91_api_token",
+   "fieldtype": "Password",
+   "label": "Whats91 API Token"
+  },
+  {
+   "depends_on": "eval:doc.whatsapp_provider=='Whats91'",
+   "description": "The WhatsApp sender number, e.g. 919999999999. Optional with a number-scoped token.",
+   "fieldname": "whats91_sender_id",
+   "fieldtype": "Data",
+   "label": "Whats91 Sender Number"
+  },
+  {
+   "default": "https://graph.whats91.com/api/v2",
+   "depends_on": "eval:doc.whatsapp_provider=='Whats91'",
+   "fieldname": "whats91_base_url",
+   "fieldtype": "Data",
+   "label": "Whats91 API Base URL"
+  },
+  {
+   "description": "Set by the system when Whats91 refuses sends for the whole account (wallet empty, token invalid). Approved drafts wait. Untick once fixed.",
+   "fieldname": "whatsapp_paused",
+   "fieldtype": "Check",
+   "label": "WhatsApp Paused"
+  },
+  {
+   "depends_on": "whatsapp_paused",
+   "fieldname": "whatsapp_paused_reason",
+   "fieldtype": "Small Text",
+   "label": "Paused Because",
+   "read_only": 1
+  },
+  {
+   "depends_on": "whatsapp_paused",
+   "fieldname": "whatsapp_paused_on",
+   "fieldtype": "Datetime",
+   "label": "Paused On",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sb_whatsapp_keywords",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp Opt-out Keywords"
+  },
+  {
+   "default": "STOP\nSTOP ALL\nUNSUBSCRIBE\nNOT INTERESTED",
+   "description": "One per line. A customer message that is exactly one of these (any case) turns WhatsApp off for that customer.",
+   "fieldname": "opt_out_keywords",
+   "fieldtype": "Small Text",
+   "label": "Opt-out Keywords"
+  },
+  {
+   "fieldname": "cb_whatsapp_keywords",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "START\nSUBSCRIBE\nINTERESTED",
+   "description": "One per line. A customer message that is exactly one of these turns WhatsApp back on and records the opt-in.",
+   "fieldname": "opt_in_keywords",
+   "fieldtype": "Small Text",
+   "label": "Opt-in Keywords"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval:doc.whatsapp_provider=='Whats91'",
+   "description": "Use Register Webhook to create it at Whats91 for this site. The secrets are filled in automatically.",
+   "fieldname": "sb_whatsapp_webhook",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp Webhook"
+  },
+  {
+   "fieldname": "webhook_url",
+   "fieldtype": "Data",
+   "label": "Webhook URL",
+   "read_only": 1
+  },
+  {
+   "fieldname": "webhook_uid",
+   "fieldtype": "Data",
+   "label": "Webhook ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "webhook_events",
+   "fieldtype": "Small Text",
+   "label": "Subscribed Events",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_whatsapp_webhook",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "X-Due-Nudge-Token",
+   "fieldname": "webhook_verification_header",
+   "fieldtype": "Data",
+   "label": "Verification Header"
+  },
+  {
+   "fieldname": "webhook_verification_token",
+   "fieldtype": "Password",
+   "label": "Verification Token"
+  },
+  {
+   "description": "Returned by Whats91 once, when the webhook is created.",
+   "fieldname": "webhook_signing_secret",
+   "fieldtype": "Password",
+   "label": "Signing Secret"
+  },
+  {
    "collapsible": 1,
    "fieldname": "sb_groups",
    "fieldtype": "Section Break",
@@ -211,7 +392,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 11:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Settings",

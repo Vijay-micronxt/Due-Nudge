@@ -1,0 +1,44 @@
+{
+ "actions": [],
+ "creation": "2026-12-09 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "position",
+  "source"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "description": "The n in {{n}} of the template body.",
+   "fieldname": "position",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Placeholder",
+   "reqd": 1
+  },
+  {
+   "columns": 4,
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Value",
+   "options": "Customer Name\nContact Name\nCompany\nInvoice Count\nTotal Outstanding\nOldest Due Date\nDue Date\nDays Overdue\nInvoice Numbers\nStage\nToday\nPayment Link",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-09 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Due Nudge",
+ "name": "Collection WhatsApp Variable",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

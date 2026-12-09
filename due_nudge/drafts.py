@@ -10,12 +10,14 @@ import json
 from typing import TYPE_CHECKING
 
 import frappe
+from frappe.model.document import Document
 from frappe.utils import add_days, escape_html, flt, fmt_money, formatdate, getdate, now_datetime
 
 from due_nudge import approval, reminders
 from due_nudge.constants import (
 	APPROVED,
 	CHANNEL_EMAIL,
+	CHANNEL_WHATSAPP,
 	DRAFT,
 	EXPIRED,
 	FAILED,
@@ -313,6 +315,27 @@ def render_email(
 # ------------------------------------------------------------------ creation
 
 
+def render_whatsapp(rule, aging: CustomerAging, stage: str, contact_name: str | None) -> dict:
+	"""Template values and a readable preview for a WhatsApp draft. Values come from ERPNext data."""
+	from due_nudge import whatsapp_templates
+
+	rule_doc = rule if isinstance(rule, Document) else frappe.get_doc("Collection Rule", rule["name"])
+	template = rule_doc.get("whatsapp_template")
+	parameters = whatsapp_templates.placeholder_values(rule_doc, aging, stage, contact_name)
+	return {
+		"template": template,
+		"attach_statement": int(rule_doc.get("attach_statement") or 0),
+		"parameters": parameters,
+		"parameters_json": json.dumps(parameters, ensure_ascii=False),
+		"subject": f"WhatsApp: {template}",
+		"body": escape_html(whatsapp_templates.preview(template, parameters)).replace("\n", "<br>"),
+	}
+
+
+def whatsapp_parameters(draft) -> list[str]:
+	return json.loads(draft.whatsapp_parameters or "[]")
+
+
 def open_drafts_of(aging: CustomerAging) -> list[str]:
 	"""Drafts of this customer, company and currency that are not yet sending or final."""
 	return frappe.get_all(
@@ -356,14 +379,22 @@ def create_draft(
 	lineage=(),
 	run: str | None = None,
 	reminder_lines: list[tuple[dict, dict]] | None = None,
+	choice=None,
 ):
 	"""Create a draft and a Pending reminder record for each line it reminds about.
 
 	``reminder_lines``: (instalment, rule) pairs that need a reminder now. Defaults to
 	every line at the draft's stage. Other due lines are listed for context only.
+	``choice``: the channel picked for this customer (due_nudge.channels); email if none.
 	"""
+	channel = (choice.channel if choice else None) or CHANNEL_EMAIL
 	to, cc, contact_name = resolve_recipients(aging.customer, profile)
-	subject, body = render_email(rule["email_template"], aging, rule["stage_name"], contact_name)
+	if channel == CHANNEL_WHATSAPP:
+		message = render_whatsapp(rule, aging, rule["stage_name"], contact_name)
+		subject, body = message["subject"], message["body"]
+	else:
+		message = {}
+		subject, body = render_email(rule["email_template"], aging, rule["stage_name"], contact_name)
 
 	draft = frappe.new_doc("Collection Draft")
 	draft.update(
@@ -371,7 +402,7 @@ def create_draft(
 			"customer": aging.customer,
 			"company": aging.company,
 			"currency": aging.currency,
-			"channel": CHANNEL_EMAIL,
+			"channel": channel,
 			"language": (profile.get("preferred_language") if profile else None),
 			"stage": rule["stage_name"],
 			"rule": rule["name"],
@@ -381,9 +412,14 @@ def create_draft(
 			"max_days_overdue": aging.key_days,
 			"trigger_invoice": aging.trigger_invoice,
 			"trigger_due_date": aging.trigger_due_date,
-			"recipients": ", ".join(to),
-			"cc": ", ".join(cc),
-			"email_template": rule["email_template"],
+			"recipients": ", ".join(to) if channel == CHANNEL_EMAIL else None,
+			"cc": ", ".join(cc) if channel == CHANNEL_EMAIL else None,
+			"email_template": rule.get("email_template") if channel == CHANNEL_EMAIL else None,
+			"whatsapp_number": choice.whatsapp_number if channel == CHANNEL_WHATSAPP else None,
+			"whatsapp_number_source": choice.number_source if channel == CHANNEL_WHATSAPP else None,
+			"whatsapp_template": message.get("template"),
+			"attach_statement": message.get("attach_statement", 0),
+			"whatsapp_parameters": message.get("parameters_json"),
 			"subject": subject,
 			"body": body,
 			"generated_by": "Rule",

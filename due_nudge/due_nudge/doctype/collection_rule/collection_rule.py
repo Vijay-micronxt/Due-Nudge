@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from due_nudge.constants import CHANNEL_EMAIL
+from due_nudge.constants import CHANNEL_EMAIL, CHANNEL_WHATSAPP
 
 
 class CollectionRule(Document):
@@ -15,8 +15,18 @@ class CollectionRule(Document):
 		# A rule on the top of the group tree is a general rule (To-Do 13).
 		if self.applies_to_group and is_root_group(self.applies_to_group):
 			self.applies_to_group = None
-		if self.channel == CHANNEL_EMAIL and not self.email_template:
-			frappe.throw(_("Email Template is required for the Email channel."))
+		if self.channel != CHANNEL_WHATSAPP and not self.email_template:
+			frappe.throw(_("Email Template is required for the {0} channel.").format(self.channel))
+		if self.channel == CHANNEL_WHATSAPP:
+			self.email_template = None
+		if self.channel != CHANNEL_EMAIL:
+			from due_nudge.whatsapp_templates import validate_rule_mapping
+
+			validate_rule_mapping(self)
+		else:
+			self.whatsapp_template = None
+			self.attach_statement = 0
+			self.set("whatsapp_variables", [])
 		if self.email_template:
 			from due_nudge.drafts import validate_template
 
@@ -48,7 +58,6 @@ class CollectionRule(Document):
 			return
 		filters = {
 			"enabled": 1,
-			"channel": self.channel,
 			"days_offset": self.days_offset,
 			"priority": self.priority or 0,
 			"applies_to_group": self.applies_to_group or ("is", "not set"),
@@ -58,6 +67,6 @@ class CollectionRule(Document):
 		if other:
 			frappe.throw(
 				_(
-					"Rule {0} already covers this customer group, channel and days offset with the same priority."
+					"Rule {0} already covers this customer group and days offset with the same priority."
 				).format(other)
 			)

@@ -59,6 +59,12 @@ class DueNudgeTestCase(FrappeTestCase):
 			daily_cap_per_customer=1,
 			draft_expiry_days=7,
 			executives_can_approve=1,
+			whatsapp_enabled=0,
+			whatsapp_provider="Dry Run",
+			whatsapp_require_opt_in=1,
+			whatsapp_paused=0,
+			whatsapp_paused_reason=None,
+			default_country_code="91",
 		)
 
 	def tearDown(self):
@@ -135,7 +141,10 @@ def ensure_customer_group(name: str, parent: str = "All Customer Groups", is_gro
 
 
 def make_customer(
-	name: str | None = None, group: str | None = None, email: str | None = "billing@example.com"
+	name: str | None = None,
+	group: str | None = None,
+	email: str | None = "billing@example.com",
+	mobile: str | None = None,
 ):
 	name = name or f"_DN Customer {frappe.generate_hash(length=6)}"
 	customer = frappe.get_doc(
@@ -146,10 +155,30 @@ def make_customer(
 			"territory": frappe.db.get_value("Territory", {"is_group": 0}, "name") or "All Territories",
 		}
 	).insert(ignore_permissions=True)
-	if email:
-		contact = make_contact(customer.name, email)
+	if email or mobile:
+		contact = make_contact(customer.name, email, mobile=mobile)
 		customer.db_set("customer_primary_contact", contact)
 	return customer.name
+
+
+def set_whatsapp_consent(customer: str, consent: str = "Opted in", source: str = "Manual", **kw) -> str:
+	"""Create or update the customer's profile with a WhatsApp consent."""
+	from due_nudge.customer_events import profile_name
+
+	name = profile_name(customer)
+	profile = (
+		frappe.get_doc("Customer Collection Profile", name)
+		if name
+		else frappe.get_doc({"doctype": "Customer Collection Profile", "customer": customer})
+	)
+	profile.update({"whatsapp_consent": consent, "whatsapp_consent_source": source, **kw})
+	profile.save(ignore_permissions=True)
+	clear_caches()
+	return profile.name
+
+
+def enable_whatsapp(**kw):
+	set_settings(whatsapp_enabled=1, whatsapp_provider="Dry Run", **kw)
 
 
 def make_exec_user(email: str, role: str = "Collections Executive") -> str:
@@ -166,13 +195,16 @@ def make_exec_user(email: str, role: str = "Collections Executive") -> str:
 	return email
 
 
-def make_contact(customer: str, email: str, first_name: str = "Asha") -> str:
+def make_contact(
+	customer: str, email: str | None, first_name: str = "Asha", mobile: str | None = None
+) -> str:
 	contact = frappe.get_doc(
 		{
 			"doctype": "Contact",
 			"first_name": first_name,
 			"last_name": "Test",
-			"email_ids": [{"email_id": email, "is_primary": 1}],
+			"email_ids": [{"email_id": email, "is_primary": 1}] if email else [],
+			"phone_nos": [{"phone": mobile, "is_primary_mobile_no": 1}] if mobile else [],
 			"links": [{"link_doctype": "Customer", "link_name": customer}],
 		}
 	).insert(ignore_permissions=True)
@@ -338,3 +370,56 @@ def approve(draft_name: str):
 
 	doc = frappe.get_doc("Collection Draft", draft_name)
 	return apply_workflow(doc, "Approve")
+
+
+WA_TEMPLATE = "_dn_payment_reminder"
+WA_BODY = "Dear {{1}}, {{2}} invoice(s) totalling {{3}} are overdue. Please pay at the earliest. - {{4}}"
+WA_MAPPING = ["Customer Name", "Invoice Count", "Total Outstanding", "Company"]
+
+
+def make_whatsapp_template(
+	name: str = WA_TEMPLATE, body: str = WA_BODY, header: str = "None", status: str = "APPROVED", **kw
+) -> str:
+	if frappe.db.exists("Collection WhatsApp Template", name):
+		frappe.delete_doc("Collection WhatsApp Template", name, force=True, ignore_permissions=True)
+	frappe.get_doc(
+		{
+			"doctype": "Collection WhatsApp Template",
+			"template_name": name,
+			"language": "en",
+			"category": "UTILITY",
+			"status": status,
+			"header_format": header,
+			"body_text": body,
+			**kw,
+		}
+	).insert(ignore_permissions=True)
+	return name
+
+
+def make_whatsapp_rule(
+	stage: str,
+	offset: int,
+	group: str | None = None,
+	channel: str = "WhatsApp, else Email",
+	template: str | None = None,
+	mapping: list[str] | None = None,
+	**kw,
+) -> str:
+	template = template or (
+		WA_TEMPLATE
+		if frappe.db.exists("Collection WhatsApp Template", WA_TEMPLATE)
+		else make_whatsapp_template()
+	)
+	return make_rule(
+		stage,
+		offset,
+		group,
+		channel=channel,
+		email_template=kw.pop("email_template", None if channel == "WhatsApp" else DEFAULT_EMAIL_TEMPLATE),
+		whatsapp_template=template,
+		whatsapp_variables=[
+			{"position": i, "source": source} for i, source in enumerate(mapping or WA_MAPPING, start=1)
+		],
+		**kw,
+	)

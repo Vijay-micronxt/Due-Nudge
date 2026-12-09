@@ -12,10 +12,12 @@ from due_nudge.constants import (
 	COLLECTIONS_EXECUTIVE,
 	COLLECTIONS_MANAGER,
 	DEFAULT_EMAIL_TEMPLATE,
+	DELIVERED,
 	DRAFT,
 	EXPIRED,
 	FAILED,
 	PENDING_APPROVAL,
+	READ,
 	SENDING,
 	SENT,
 	WORKFLOW_NAME,
@@ -30,12 +32,14 @@ WORKFLOW_STATES = {
 	APPROVED: ("Primary", (MGR,)),
 	SENDING: ("Info", (MGR,)),
 	SENT: ("Success", (MGR,)),
+	DELIVERED: ("Success", (MGR,)),
+	READ: ("Success", (MGR,)),
 	FAILED: ("Danger", (MGR,)),
 	CANCELLED: ("Inverse", (MGR,)),
 	EXPIRED: ("Inverse", (MGR,)),
 }
 
-# Human transitions only. Sending / Sent / Failed / Expired are set by the system.
+# Human transitions only. Sending / Sent / Delivered / Read / Failed / Expired are set by the system.
 WORKFLOW_TRANSITIONS = [
 	(DRAFT, "Submit for Approval", PENDING_APPROVAL, (EXE, MGR)),
 	(DRAFT, "Cancel", CANCELLED, (EXE, MGR)),
@@ -85,6 +89,15 @@ def setup() -> None:
 # including ones a user turned off, are never changed.
 SETTINGS_DEFAULTS = {
 	"executives_can_approve": 1,  # D-6
+	# Phase 2: WhatsApp
+	"whatsapp_provider": "Dry Run",
+	"default_country_code": "91",
+	"whatsapp_require_opt_in": 1,
+	"allow_free_text_in_window": 1,
+	"whats91_base_url": "https://graph.whats91.com/api/v2",
+	"webhook_verification_header": "X-Due-Nudge-Token",
+	"opt_out_keywords": "STOP\nSTOP ALL\nUNSUBSCRIBE\nNOT INTERESTED",
+	"opt_in_keywords": "START\nSUBSCRIBE\nINTERESTED",
 }
 
 
