@@ -24,6 +24,7 @@ bench --site <site> install-app due_nudge
 - The kill switch stops all sending, including Due Nudge emails already in the email queue.
 - WhatsApp is off and its provider is "Dry Run" after install; an opt-in is required before a
   customer gets WhatsApp.
+- Payment links and the thank-you message are off after install.
 
 ## WhatsApp (Phase 2)
 
@@ -39,6 +40,19 @@ bench --site <site> install-app due_nudge
 For a test on a live Whats91 account, set `due_nudge_whatsapp_test_number` in the site config:
 every real WhatsApp message then goes to that number. The statement PDF needs `wkhtmltopdf`,
 which a standard bench already has.
+
+## Payment links (Phase 3)
+
+1. Install the `payments` app and set up the gateway (for example Razorpay Settings with **test** keys on a test
+   site). Keys go in the gateway settings, never in git.
+2. Create a Payment Gateway Account for the gateway and currency.
+3. Collection Settings > Payment Links: tick Payment Links Enabled, choose the gateway account, set the expiry.
+   In dry run no Payment Request is made unless **Make Links in Dry Run** is ticked (sandbox only).
+4. Email: links appear in the invoice table and in `{{ payment_link }}`. WhatsApp: map **Payment Link** to a
+   template placeholder on the rule.
+
+Payments (Payment Entry, Journal Entry, credit note) stop reminders at once; see SPEC section 18.
+A thank-you after payment can be turned on in Collection Settings (off by default).
 
 ## Tutorial
 
@@ -73,6 +87,7 @@ unless `developer_mode` or `allow_tests` is on.
 bench --site <test-site> execute due_nudge.tests.ticket_data.create
 bench --site <test-site> execute due_nudge.tests.ticket_data.create_bulk
 bench --site <test-site> execute due_nudge.tests.ticket_data.create_whatsapp
+bench --site <test-site> execute due_nudge.tests.ticket_data.create_payments
 ```
 
 `create` makes the company "Due Nudge Demo Pvt Ltd" (India, INR), the Dealers and
@@ -85,8 +100,11 @@ ticket's settings (Manual, dry-run on, quiet hours 21:00 to 08:00, cap 1).
 test. `create_whatsapp` (Phase 2) adds WhatsApp customers WA1 to WA6 (opted in, no number,
 opted out, consent unknown, 30 invoices, shared number), a local approved template, and
 switches the ticket rules to "WhatsApp, else Email" with WhatsApp on the Dry Run provider.
+`create_payments` (Phase 3) adds customers PL1 to PL5 for the payment-link and auto-stop cases
+and turns payment links on if the site already has an INR Payment Gateway Account.
 All can be run again without creating duplicates. Manual test steps are in
-`docs/tickets/PHASE1_TEST_STEPS.md` and `docs/tickets/PHASE2_TEST_STEPS.md`.
+`docs/tickets/PHASE1_TEST_STEPS.md`, `docs/tickets/PHASE2_TEST_STEPS.md` and
+`docs/tickets/PHASE3_TEST_STEPS.md`.
 
 ## Uninstalling
 

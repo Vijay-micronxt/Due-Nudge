@@ -6,6 +6,7 @@ has developer_mode or allow_tests on, so it cannot be pointed at a live site by 
     bench --site duenudge.test execute due_nudge.tests.ticket_data.create
     bench --site duenudge.test execute due_nudge.tests.ticket_data.create_bulk --kwargs "{'invoices': 5000}"
     bench --site duenudge.test execute due_nudge.tests.ticket_data.create_whatsapp   (Phase 2)
+    bench --site duenudge.test execute due_nudge.tests.ticket_data.create_payments   (Phase 3)
 
 Both are safe to run again: existing records are reused, not duplicated.
 Settings are left in Manual mode with dry-run on, so nothing is ever sent.
@@ -232,6 +233,56 @@ def create_whatsapp() -> dict:
 		}
 	)
 	settings.save(ignore_permissions=True)
+	frappe.db.commit()
+	return summary
+
+
+# Phase 3 (Ticket 3). Invoices are (days overdue, amount).
+PAY_CUSTOMERS = [
+	# P3-TC-01/02/06: two invoices, one Payment Request each; pay one to see the draft trimmed.
+	{"key": "PL1", "name": "Tau Two Invoices", "invoices": [(10, 12000), (12, 8000)]},
+	# P3-TC-07/15: link for 50,000, then 20,000 paid by bank: old link cancelled, new one for 30,000.
+	{"key": "PL2", "name": "Upsilon Part Payer", "invoices": [(10, 50000)]},
+	# P3-TC-16: settle with a Journal Entry.
+	{"key": "PL3", "name": "Phi Journal Settled", "invoices": [(9, 6000)]},
+	# P3-TC-17: settle with a credit note.
+	{"key": "PL4", "name": "Chi Credit Note", "invoices": [(11, 7000)]},
+	# P3-TC-18: five unpaid invoices, five links, one pay page.
+	{
+		"key": "PL5",
+		"name": "Psi Five Invoices",
+		"invoices": [(8, 1500), (10, 2500), (14, 3500), (20, 4500), (25, 5500)],
+	},
+]
+
+
+def create_payments() -> dict:
+	"""Phase 3 data: customers for the payment-link and auto-stop cases. Run create() first.
+
+	Payment links are turned on only if the site already has a Payment Gateway Account in
+	INR (for example Razorpay with test keys). Keys are never part of test data: enter them
+	in Razorpay Settings yourself. Dry run stays on, and no Payment Request is made in dry
+	run until you tick "Make Links in Dry Run".
+	"""
+	_check_site()
+	company = ensure_company()
+	summary = {"company": company, "customers": {}}
+	for spec in PAY_CUSTOMERS:
+		customer = ensure_customer(spec["name"], DEALERS)
+		if not frappe.db.exists("Sales Invoice", {"customer": customer, "company": company, "docstatus": 1}):
+			for days_overdue, amount in spec["invoices"]:
+				make_invoice(customer, company, amount, days_overdue)
+		summary["customers"][spec["key"]] = customer
+	gateway_account = frappe.db.get_value("Payment Gateway Account", {"currency": "INR"}, "name")
+	settings = frappe.get_single("Collection Settings")
+	settings.update({"dry_run": 1, "payment_link_expiry_days": 7})
+	if gateway_account:
+		settings.update({"payment_links_enabled": 1, "payment_gateway_account": gateway_account})
+	settings.save(ignore_permissions=True)
+	summary["payment_gateway_account"] = gateway_account or (
+		"none: set up Razorpay Settings with test keys, then a Payment Gateway Account in INR, "
+		"and run this again"
+	)
 	frappe.db.commit()
 	return summary
 
