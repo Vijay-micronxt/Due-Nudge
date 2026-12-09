@@ -75,14 +75,14 @@
   },
   {
    "default": "0",
-   "description": "Master switch for the daily scan and sending. Off by default.",
+   "description": "Master switch. Off (the default): no daily scan and nothing is sent. To scan and review drafts without sending, keep this on and use Dry Run or the Kill Switch.",
    "fieldname": "enabled",
    "fieldtype": "Check",
    "label": "Enabled"
   },
   {
    "default": "0",
-   "description": "Stops ALL sending immediately, including messages already queued. Scans are skipped too.",
+   "description": "Stops ALL sending at once, including messages already queued. The daily scan still runs, so drafts keep coming in for review.",
    "fieldname": "kill_switch",
    "fieldtype": "Check",
    "label": "Kill Switch"

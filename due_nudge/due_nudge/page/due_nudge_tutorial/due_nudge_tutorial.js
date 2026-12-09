@@ -59,7 +59,10 @@ const due_nudge_tutorial = {
 			[
 				row(known(outgoing, s.email_account || outgoing > 0), __("A: outgoing email account")),
 				row(s.enabled ? "done" : "todo", __("B: Due Nudge enabled in Collection Settings")),
-				row((s.currency_limits || []).length ? "done" : "todo", __("B: amount limits for your currencies")),
+				row(
+					(s.currency_limits || []).length ? "done" : "optional",
+					__("B: amount limits per currency (smallest balance worth chasing, high-value approval)")
+				),
 				row(known(rules, rules > 0), rules ? __("C: {0} enabled reminder steps (Collection Rules)", [rules]) : __("C: reminder steps (Collection Rules)")),
 				row(profiles ? "done" : profiles === null ? "unknown" : "optional", profiles ? __("D: {0} customer collection profiles", [profiles]) : __("D: customer collection profiles (only for exceptions)")),
 				row(s.whatsapp_enabled ? "done" : "optional", __("E: WhatsApp")),
