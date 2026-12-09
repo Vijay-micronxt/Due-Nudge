@@ -15,6 +15,7 @@
   "channel",
   "email_template",
   "priority",
+  "remind_again_after_part_payment",
   "sb_whatsapp",
   "whatsapp_template",
   "attach_statement",
@@ -87,6 +88,13 @@
    "fieldname": "priority",
    "fieldtype": "Int",
    "label": "Priority"
+  },
+  {
+   "default": "0",
+   "description": "An instalment already reminded at this stage gets this reminder again (with the new amount) after a part payment. Off: the next reminder comes at the next stage.",
+   "fieldname": "remind_again_after_part_payment",
+   "fieldtype": "Check",
+   "label": "Remind Again After a Part Payment"
   },
   {
    "depends_on": "eval:doc.channel!='Email'",

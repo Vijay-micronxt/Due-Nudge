@@ -72,7 +72,9 @@
   "error",
   "sb_payload",
   "sent_payload",
-  "provider_response"
+  "provider_response",
+  "pay_token",
+  "payment_link_note"
  ],
  "fields": [
   {
@@ -476,6 +478,22 @@
    "fieldtype": "Code",
    "label": "Provider Response",
    "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pay_token",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Pay Page Token",
+   "no_copy": 1,
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "payment_link_note",
+   "fieldtype": "Small Text",
+   "label": "Payment Links",
+   "no_copy": 1,
    "read_only": 1
   },
   {
