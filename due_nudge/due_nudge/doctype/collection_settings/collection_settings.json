@@ -59,6 +59,16 @@
   "thank_you_enabled",
   "thank_you_email_template",
   "thank_you_whatsapp_template",
+  "sb_ai",
+  "ai_status",
+  "ai_wording_enabled",
+  "ai_reply_reading_enabled",
+  "ai_confidence_threshold",
+  "cb_ai",
+  "promise_grace_days",
+  "payment_claim_assignee",
+  "payment_claim_pause_days",
+  "dispute_assignee",
   "sb_groups",
   "group_defaults",
   "sb_status",
@@ -402,6 +412,72 @@
    "options": "Collection WhatsApp Template"
   },
   {
+   "fieldname": "sb_ai",
+   "fieldtype": "Section Break",
+   "label": "AI and Customer Replies",
+   "description": "The AI provider, model and key are set per site in site_config.json (key due_nudge_ai), never here. AI never sends anything: every message still needs approval."
+  },
+  {
+   "fieldname": "ai_status",
+   "fieldtype": "Data",
+   "label": "AI Provider",
+   "read_only": 1,
+   "is_virtual": 1
+  },
+  {
+   "fieldname": "ai_wording_enabled",
+   "fieldtype": "Check",
+   "label": "AI Wording for Email Reminders",
+   "default": "0",
+   "description": "The AI rewrites the template's wording in the customer's tone. Amounts, invoice numbers, dates and links stay exactly as the template made them; if the AI text fails the check, the plain template text is used and the draft is marked AI Check Failed."
+  },
+  {
+   "fieldname": "ai_reply_reading_enabled",
+   "fieldtype": "Check",
+   "label": "Read Customer Replies with AI",
+   "default": "0",
+   "description": "Sort WhatsApp and email replies into promise to pay, already paid, dispute, document request or wrong contact, record them, pause reminders where needed and prepare a suggested reply for approval. Private details are removed before the text is sent."
+  },
+  {
+   "fieldname": "ai_confidence_threshold",
+   "fieldtype": "Percent",
+   "label": "Minimum Confidence",
+   "default": "70",
+   "description": "Replies the AI is less sure about than this are left for a person."
+  },
+  {
+   "fieldname": "cb_ai",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "promise_grace_days",
+   "fieldtype": "Int",
+   "label": "Days of Grace After a Promise",
+   "default": "2",
+   "description": "Reminders for promised invoices pause until the promised date plus these days."
+  },
+  {
+   "fieldname": "payment_claim_assignee",
+   "fieldtype": "Link",
+   "label": "Check Payment Claims: Assign To",
+   "options": "User",
+   "description": "Who verifies \"I have already paid\". Empty: every Collections Manager."
+  },
+  {
+   "fieldname": "payment_claim_pause_days",
+   "fieldtype": "Int",
+   "label": "Pause After \"Already Paid\" (Days)",
+   "default": "7",
+   "description": "Reminders for the invoice pause until accounts checks the claim, or for this many days."
+  },
+  {
+   "fieldname": "dispute_assignee",
+   "fieldtype": "Link",
+   "label": "New Disputes: Assign To",
+   "options": "User",
+   "description": "Empty: every Collections Manager."
+  },
+  {
    "collapsible": 1,
    "fieldname": "sb_groups",
    "fieldtype": "Section Break",
@@ -464,7 +540,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-12 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Settings",

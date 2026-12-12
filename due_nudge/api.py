@@ -546,12 +546,18 @@ def reset_draft_to_template(name: str) -> dict:
 	doc.check_permission("write")
 	if doc.status not in (DRAFT, PENDING_APPROVAL):
 		frappe.throw(_("Only reminders waiting for approval can be reset."))
-	if doc.channel != "Email" or not doc.email_template or not doc.invoices:
+	if (
+		doc.get("draft_type") == "Reply"
+		or doc.channel != "Email"
+		or not doc.email_template
+		or not doc.invoices
+	):
 		frappe.throw(_("This reminder has no email template to reset to."))
 	contact_name = drafts.resolve_recipients(doc.customer)[2]
 	doc.subject, doc.body = drafts.render_email(
 		doc.email_template, aging_from_draft(doc), doc.stage, contact_name
 	)
+	doc.generated_by, doc.validation_status = "Rule", "Not Required"
 	doc.save()
 	# The save marked the text as edited; it now matches the template again.
 	doc.db_set("body_edited", 0, update_modified=False)

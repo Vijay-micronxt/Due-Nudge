@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import add_days, add_to_date, date_diff, flt, getdate, now_datetime, nowdate
 
-from due_nudge import approval, channels, drafts, guards, instalments, reminders, rules
+from due_nudge import approval, channels, drafts, guards, holds, instalments, reminders, rules
 from due_nudge.constants import CHANNEL_EMAIL, COLLECTIONS_MANAGER
 from due_nudge.settings import get_settings, is_kill_switch_on
 
@@ -148,6 +148,7 @@ def run_scan(as_of=None, triggered_by: str = "Scheduler", run_name: str | None =
 			"skipped_no_rule",
 			"skipped_duplicate",
 			"skipped_below_minimum",
+			"skipped_paused",
 			"errors_count",
 		),
 		0,
@@ -231,6 +232,15 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 	if profile and profile.get("do_not_contact"):
 		counts["skipped_do_not_contact"] += 1
 		entry["result"] = "Skipped: do-not-contact (all channels)"
+		return
+
+	# Promises to pay, open disputes and "already paid" claims pause their invoices (Phase 4).
+	paused = holds.remove_paused_lines(aging, holds.paused_invoices(aging.customer, aging.as_of, settings))
+	if paused:
+		entry["paused"] = paused
+	if not aging.invoices:
+		counts["skipped_paused"] += 1
+		entry["result"] = "Paused: " + "; ".join(paused)
 		return
 
 	# The minimum is set per currency; a currency with no row has no minimum.

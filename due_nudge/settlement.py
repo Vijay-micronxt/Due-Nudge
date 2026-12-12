@@ -143,6 +143,11 @@ def reconcile_customer(customer: str, invoices: list[str] | None = None, label: 
 		for si in sorted(touched):
 			out["links_closed"] += payments.sync_invoice_links(si)
 		out["released"] = reminders.release_after_part_payment(invoices or [])
+		# Phase 4: promises paid in full are kept; "already paid" claims are confirmed.
+		from due_nudge import holds, promises
+
+		out["promises"] = promises.on_payment(customer, invoices or None)
+		out["claims_confirmed"] = holds.confirm_paid_claims(customer)
 		_note_if_settled(customer, label)
 	except Exception:
 		# Never fail the accountant's document; the pre-send check still protects every send.

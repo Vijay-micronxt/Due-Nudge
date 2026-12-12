@@ -75,8 +75,16 @@ class DueNudgeTestCase(FrappeTestCase):
 			thank_you_enabled=0,
 			thank_you_email_template=None,
 			thank_you_whatsapp_template=None,
+			ai_wording_enabled=0,
+			ai_reply_reading_enabled=0,
+			ai_confidence_threshold=70,
+			promise_grace_days=2,
+			payment_claim_pause_days=7,
+			payment_claim_assignee=None,
+			dispute_assignee=None,
 		)
 		frappe.flags.dn_settle_now = False
+		frappe.local.dn_ai_failures = 0
 
 	def tearDown(self):
 		frappe.db.rollback(save_point="dn_test")
@@ -434,3 +442,55 @@ def make_whatsapp_rule(
 		],
 		**kw,
 	)
+
+
+# ------------------------------------------------------------------ fake AI (mocked LLM)
+
+FAKE_AI_CONFIG = {
+	"provider": "claude",
+	"model": "fake-model",
+	"api_key": "test-key-not-real",
+	"max_retries": 1,
+}
+
+
+class FakeAI:
+	"""Stands in for the AI provider. ``respond(system, user, schema, model)`` returns a dict
+	or raises an AIError; every request is kept in ``calls``."""
+
+	def __init__(self, respond, provider: str = "claude"):
+		self.respond = respond
+		self.calls: list[dict] = []
+		self.provider = provider
+
+	def __enter__(self):
+		from unittest.mock import patch
+
+		from due_nudge.ai import providers
+
+		fake = self
+
+		class _Provider(providers.Provider):
+			name = fake.provider
+			retries_itself = False
+
+			def complete_json(self, *, system, user, schema, model, max_tokens):
+				fake.calls.append({"system": system, "user": user, "schema": schema, "model": model})
+				data = fake.respond(system, user, schema, model)
+				return providers.AIAnswer(
+					data=data, text=str(data), model=model, input_tokens=10, output_tokens=5
+				)
+
+		self._old_conf = frappe.local.conf.get("due_nudge_ai")
+		frappe.local.conf["due_nudge_ai"] = {**FAKE_AI_CONFIG, "provider": self.provider}
+		self._patch = patch.object(providers, "get_provider", lambda config: _Provider(config))
+		self._patch.start()
+		return self
+
+	def __exit__(self, *exc):
+		self._patch.stop()
+		if self._old_conf is None:
+			frappe.local.conf.pop("due_nudge_ai", None)
+		else:
+			frappe.local.conf["due_nudge_ai"] = self._old_conf
+		return False

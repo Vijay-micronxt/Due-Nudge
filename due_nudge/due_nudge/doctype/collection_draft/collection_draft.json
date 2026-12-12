@@ -18,6 +18,10 @@
   "channel",
   "language",
   "collection_run",
+  "draft_type",
+  "in_reply_to",
+  "reply_intent",
+  "attach_invoice_pdf",
   "sb_amounts",
   "currency",
   "total_outstanding",
@@ -45,8 +49,10 @@
   "sb_generation",
   "generated_by",
   "ai_confidence",
+  "ai_call",
   "cb3",
   "validation_status",
+  "validation_notes",
   "sb_approval",
   "approval_mode",
   "approval_source",
@@ -154,6 +160,37 @@
    "label": "Collection Run",
    "options": "Collection Run",
    "read_only": 1
+  },
+  {
+   "fieldname": "draft_type",
+   "fieldtype": "Select",
+   "label": "Type",
+   "options": "Reminder\nReply",
+   "default": "Reminder",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "in_reply_to",
+   "fieldtype": "Link",
+   "label": "Reply To Message",
+   "options": "Collection Message Log",
+   "read_only": 1,
+   "depends_on": "eval:doc.draft_type=='Reply'"
+  },
+  {
+   "fieldname": "reply_intent",
+   "fieldtype": "Data",
+   "label": "Customer Intent",
+   "read_only": 1,
+   "depends_on": "eval:doc.draft_type=='Reply'"
+  },
+  {
+   "fieldname": "attach_invoice_pdf",
+   "fieldtype": "Check",
+   "label": "Attach Invoice PDFs",
+   "read_only": 1,
+   "depends_on": "eval:doc.draft_type=='Reply'"
   },
   {
    "fieldname": "sb_amounts",
@@ -327,6 +364,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "ai_call",
+   "fieldtype": "Link",
+   "label": "AI Call",
+   "options": "AI Call Log",
+   "read_only": 1
+  },
+  {
    "fieldname": "cb3",
    "fieldtype": "Column Break"
   },
@@ -334,9 +378,17 @@
    "default": "Not Required",
    "fieldname": "validation_status",
    "fieldtype": "Select",
-   "label": "Validation Status",
-   "options": "Not Required\nPassed\nFlagged",
-   "read_only": 1
+   "label": "AI Check",
+   "options": "Not Required\nPassed\nFailed",
+   "read_only": 1,
+   "description": "Failed: the AI text broke a rule (a changed amount, date, link or marker), so the plain template text is used instead."
+  },
+  {
+   "fieldname": "validation_notes",
+   "fieldtype": "Small Text",
+   "label": "AI Check Notes",
+   "read_only": 1,
+   "depends_on": "eval:doc.validation_status=='Failed' || doc.generated_by=='AI'"
   },
   {
    "fieldname": "sb_approval",
@@ -547,7 +599,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-12 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Draft",

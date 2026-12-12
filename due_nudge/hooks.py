@@ -33,6 +33,7 @@ scheduler_events = {
 	],
 	"daily": [
 		"due_nudge.payments.expire_links",
+		"due_nudge.promises.check_due_promises",
 	],
 }
 
