@@ -16,6 +16,7 @@ ITEM = "_DN Test Service"
 # Core/ERPNext doctypes our DocTypes link to. The Frappe test runner would otherwise try
 # to build ERPNext's legacy test records for them; our tests create their own dummy data.
 EXTERNAL_DOCTYPES = [
+	"Communication",
 	"Company",
 	"Contact",
 	"Currency",
