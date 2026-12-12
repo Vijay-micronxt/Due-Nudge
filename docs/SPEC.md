@@ -295,3 +295,53 @@ Agreed with the owner after Phase 3: the gateway can be Razorpay, Paytm or Mswip
 - **Audit.** Every call to a gateway is an Integration Request (service = gateway, reference = the Collection Payment Link), with passwords, tokens, checksums and signatures replaced by `***`.
 - **Failure is safe** as in section 18: the reminder goes out without the link and the reason is on the draft.
 - **Not verified against live gateways yet:** run the sandbox steps in `docs/tickets/PHASE3_TEST_STEPS.md` section E per gateway before going live. Mswipe's API differs per merchant onboarding (base URL, link validity); check its BackPosting fields with Mswipe support.
+
+## 20. Decisions recorded in Phase 4
+
+Agreed with the owner before Phase 4 (AI wording, reply reading, Promise to Pay, Disputes). Full detail: `docs/AI.md`.
+
+**AI setup**
+- **Providers.** Claude, Gemini and DeepSeek, chosen per site in `site_config.json` under `due_nudge_ai`:
+  - provider, model, an optional `classify_model`, api_key, base_url, timeout and retries;
+  - for Claude, effort. Claude also uses its server-side fallback model.
+- **Keys.** Never in git or Collection Settings.
+- **Switches.** Collection Settings switches AI Wording and AI Reply Reading on separately. Both are off by default.
+
+**Safety rules**
+- **The AI never sends.** Every reminder or reply it touches is a draft. Reply drafts are always Manual / Pending Approval.
+- **Facts are masked.** Facts become markers and code puts them back. A checker rejects the AI text when:
+  - a marker is missing, changed, added or repeated;
+  - it has any digit, link or email outside a marker;
+  - it has HTML tags or attributes that are not allowed;
+  - the length is outside 0.4× to 2.5× of the original;
+  - it is not English.
+
+  If the check fails, the plain template is used, **AI Check** becomes **Failed** (the old "Flagged" is renamed by a patch), and manual approval is required.
+- **Redaction.** Customer text is redacted before it goes to the AI:
+  - emails and UPI IDs, GSTIN and PAN, IFSC codes;
+  - runs of 9 or more digits.
+
+  Customer names, invoice numbers, amounts and dates are kept, because the task needs them.
+- **Audit.** Every call is in AI Call Log (prompt as sent, response, tokens, latency, outcome). Managers can read it; executives cannot.
+
+**Pauses**
+- **Promise to Pay.** The listed invoices pause while the promise is Open, until the promised date plus **Promise Grace Days** (default 2).
+  - A daily job closes promises that are due: **Kept**, **Partly Kept** or **Broken**. Partly Kept or Broken leads to a follow-up draft at the next stage, for what is still unpaid. At the last stage it creates a task instead.
+  - A payment that covers a promise marks it Kept straight away.
+- **Collection Dispute.** It pauses its invoice, or the whole customer when no invoice is set. While open, the customer is always Manual. It is assigned to the dispute assignee or the Collections Managers.
+- **Collection Payment Claim.** This is "already paid". It pauses its invoice, or the whole account when no invoice is set, for **Payment Claim Pause Days** (default 7). A task goes to the payment-claim assignee or the managers. The claim becomes Confirmed Paid when the payment is recorded.
+- **Starting a pause** cancels the open reminder drafts that contain the invoice.
+
+**Customer replies**
+- **What is read.** WhatsApp messages from a number that matches one customer. Email replies that Frappe's mail pull threads to a reminder draft; this needs an incoming Email Account per site.
+- **What leads to an action.** Only clear replies: confidence at or above **AI Confidence Threshold** (default 70%), in English, and not suspicious.
+- **Checks in code.**
+  - Dates must be from today up to 90 days ahead.
+  - Amounts are kept only if they appear in the text.
+  - Invoice numbers must be open invoices of the customer.
+- **No action.** Everything else is left for a person.
+- **Reply drafts.**
+  - They acknowledge a promise or a payment claim, apologise and escalate a dispute, or send the Sales Invoice PDF (default print format) or the statement.
+  - They are not reminders: no balance re-check, no payment links, not counted in the daily cap.
+  - WhatsApp replies go only within 24 hours of the customer's message.
+- **English only** in this phase.
