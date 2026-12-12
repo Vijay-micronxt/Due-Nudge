@@ -204,6 +204,10 @@ def refresh_draft_after_change(draft, check: PreSendResult, *, at_send: bool = T
 		draft.email_template = template
 		contact_name = drafts.resolve_recipients(draft.customer, guards.get_profile(draft.customer))[2]
 		draft.subject, draft.body = drafts.render_email(template, aging, draft.stage, contact_name)
+		if draft.generated_by == "AI":
+			# The AI wording was for the old amounts; the plain template text is used now.
+			draft.generated_by, draft.validation_status = "Rule", "Not Required"
+			draft.validation_notes = "Balances changed: re-rendered from the template, without AI wording."
 	else:
 		draft.approved_by = None
 		draft.approved_on = None
@@ -351,6 +355,11 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 			reason += RELEASED_NOTE
 		drafts.set_system_status(draft.name, CANCELLED, reason)
 		return SendResult(OUTCOME_CANCELLED, reason)
+
+	if draft.get("draft_type") == "Reply":
+		from due_nudge import reply_sending
+
+		return reply_sending.send(draft, settings, now)
 
 	if guards.is_daily_cap_reached(draft.customer, int(settings.daily_cap_per_customer or 0), now):
 		return _defer(draft.name, "Daily cap per customer reached")

@@ -106,6 +106,9 @@ def log_inbound(
 	raw: dict | None = None,
 	needs_review: bool = False,
 	review_note: str | None = None,
+	email: str | None = None,
+	draft: str | None = None,
+	communication: str | None = None,
 ) -> str:
 	doc = frappe.get_doc(
 		{
@@ -116,6 +119,9 @@ def log_inbound(
 			"customer": customer,
 			"customer_name": frappe.db.get_value("Customer", customer, "customer_name") if customer else None,
 			"phone": phone,
+			"email": email,
+			"draft": draft,
+			"communication": communication,
 			"message_type": message_type or "text",
 			"content": text,
 			"provider": provider,

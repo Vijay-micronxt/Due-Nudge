@@ -50,6 +50,7 @@ def messages_sent_today(customer: str, now: dt.datetime) -> int:
 	"""Messages sent, queued (Sending) or dry-run logged to a customer on `now`'s date, all channels.
 
 	Email and WhatsApp share the one cap. Delivered and Read are sent messages too.
+	Replies to a customer's own message (Phase 4) are not reminders and do not count.
 
 	A locking read, so it sees sends committed by other jobs after this transaction
 	began (a plain read would use the transaction's older snapshot). With the
@@ -60,6 +61,7 @@ def messages_sent_today(customer: str, now: dt.datetime) -> int:
 		"""
 		select count(*) from `tabCollection Draft`
 		where customer = %s and status in %s and sent_on >= %s and sent_on < %s
+			and ifnull(draft_type, 'Reminder') != 'Reply'
 		lock in share mode
 		""",
 		(customer, (SENDING, *SENT_STATUSES), f"{day} 00:00:00", f"{add_days(day, 1)} 00:00:00"),

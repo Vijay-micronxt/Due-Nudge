@@ -61,6 +61,20 @@ SPEC section 19.
 Payments (Payment Entry, Journal Entry, credit note) stop reminders at once; see SPEC section 18.
 A thank-you after payment can be turned on in Collection Settings (off by default).
 
+## AI (Phase 4)
+
+AI wording for email reminders and AI reading of customer replies are both **off** by
+default. The provider (Claude, Gemini or DeepSeek), model and key go in site config,
+never in git:
+
+```bash
+bench --site <site> set-config -p due_nudge_ai '{"provider": "claude", "model": "claude-opus-5-5", "api_key": "<key>"}'
+```
+
+Then turn on **AI Wording** and/or **AI Reply Reading** in Collection Settings. The AI
+never sends anything: its text is checked, facts are put in by code, and every reply
+to a customer waits for approval. See `docs/AI.md` for prompts, checks and known weak spots.
+
 ## Tutorial
 
 Collections staff can open **Due Nudge Tutorial** (`/app/due-nudge-tutorial`), also linked from Collection

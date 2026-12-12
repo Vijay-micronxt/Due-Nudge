@@ -126,7 +126,12 @@ def reconcile_customer(customer: str, invoices: list[str] | None = None, label: 
 		frappe.db.sql("select name from `tabCustomer` where name = %s for update", customer)
 		for name in frappe.get_all(
 			"Collection Draft",
-			filters={"customer": customer, "status": ["in", OPEN_DRAFT_STATUSES]},
+			# Replies (Phase 4) answer the customer; they are not trimmed like reminders.
+			filters={
+				"customer": customer,
+				"status": ["in", OPEN_DRAFT_STATUSES],
+				"draft_type": ["!=", "Reply"],
+			},
 			pluck="name",
 		):
 			result = _reconcile_draft(name, label)
@@ -143,6 +148,11 @@ def reconcile_customer(customer: str, invoices: list[str] | None = None, label: 
 		for si in sorted(touched):
 			out["links_closed"] += payments.sync_invoice_links(si)
 		out["released"] = reminders.release_after_part_payment(invoices or [])
+		# Phase 4: promises paid in full are kept; "already paid" claims are confirmed.
+		from due_nudge import holds, promises
+
+		out["promises"] = promises.on_payment(customer, invoices or None)
+		out["claims_confirmed"] = holds.confirm_paid_claims(customer)
 		_note_if_settled(customer, label)
 	except Exception:
 		# Never fail the accountant's document; the pre-send check still protects every send.
