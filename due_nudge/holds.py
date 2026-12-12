@@ -118,9 +118,15 @@ def cancel_open_drafts(customer: str, invoices: list[str] | None, reason: str) -
 
 def assign(doc, user: str | None, description: str) -> None:
 	"""Give the record to ``user``, or to every Collections Manager when empty (a ToDo each)."""
-	from frappe.desk.form.assign_to import add as assign_to
-
 	from due_nudge.constants import COLLECTIONS_MANAGER
+
+	try:  # the system makes these assignments, also from webhooks (Guest) and jobs
+		from frappe.desk.form.assign_to import _add
+
+		def assign_to(args):
+			return _add(args, ignore_permissions=True)
+	except ImportError:  # pragma: no cover - older Frappe
+		from frappe.desk.form.assign_to import add as assign_to
 
 	users = [user] if user else _users_with_role(COLLECTIONS_MANAGER)
 	users = [u for u in users if u and frappe.db.get_value("User", u, "enabled")]
@@ -132,8 +138,7 @@ def assign(doc, user: str | None, description: str) -> None:
 			"name": doc.name,
 			"assign_to": users,
 			"description": description,
-		},
-		ignore_permissions=True,
+		}
 	)
 
 
