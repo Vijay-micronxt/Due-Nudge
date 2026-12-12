@@ -126,7 +126,12 @@ def reconcile_customer(customer: str, invoices: list[str] | None = None, label: 
 		frappe.db.sql("select name from `tabCustomer` where name = %s for update", customer)
 		for name in frappe.get_all(
 			"Collection Draft",
-			filters={"customer": customer, "status": ["in", OPEN_DRAFT_STATUSES]},
+			# Replies (Phase 4) answer the customer; they are not trimmed like reminders.
+			filters={
+				"customer": customer,
+				"status": ["in", OPEN_DRAFT_STATUSES],
+				"draft_type": ["!=", "Reply"],
+			},
 			pluck="name",
 		):
 			result = _reconcile_draft(name, label)

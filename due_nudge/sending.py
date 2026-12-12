@@ -356,6 +356,11 @@ def send_draft(draft_name: str, settings=None, now: dt.datetime | None = None) -
 		drafts.set_system_status(draft.name, CANCELLED, reason)
 		return SendResult(OUTCOME_CANCELLED, reason)
 
+	if draft.get("draft_type") == "Reply":
+		from due_nudge import reply_sending
+
+		return reply_sending.send(draft, settings, now)
+
 	if guards.is_daily_cap_reached(draft.customer, int(settings.daily_cap_per_customer or 0), now):
 		return _defer(draft.name, "Daily cap per customer reached")
 
