@@ -113,7 +113,11 @@ def set_settings(**values):
 
 
 def set_currency_limit(
-	currency: str | None = None, high_value_threshold=0, auto_send_max_amount=0, minimum_outstanding=0
+	currency: str | None = None,
+	high_value_threshold=0,
+	auto_send_max_amount=0,
+	minimum_outstanding=0,
+	risk_alert_amount=0,
 ):
 	"""Add a row to Collection Settings' amount limits (default: the test company's currency)."""
 	currency = currency or frappe.get_cached_value("Company", get_company(), "default_currency")
@@ -128,6 +132,7 @@ def set_currency_limit(
 			"high_value_threshold": high_value_threshold,
 			"auto_send_max_amount": auto_send_max_amount,
 			"minimum_outstanding": minimum_outstanding,
+			"risk_alert_amount": risk_alert_amount,
 		}
 	).db_insert()
 	clear_caches()

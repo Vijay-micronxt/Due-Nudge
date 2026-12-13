@@ -69,6 +69,12 @@
   "payment_claim_assignee",
   "payment_claim_pause_days",
   "dispute_assignee",
+  "sb_risk",
+  "risk_alerts_enabled",
+  "risk_bell_enabled",
+  "cb_risk",
+  "risk_digest_enabled",
+  "risk_digest_recipients",
   "sb_web_login",
   "login_code_whatsapp_template",
   "sb_groups",
@@ -480,6 +486,46 @@
    "description": "Empty: every Collections Manager."
   },
   {
+   "fieldname": "sb_risk",
+   "fieldtype": "Section Break",
+   "label": "Risk Alerts",
+   "description": "Alerts warn people about a customer. They never pause or change reminders."
+  },
+  {
+   "fieldname": "risk_alerts_enabled",
+   "fieldtype": "Check",
+   "label": "Raise Risk Alerts",
+   "default": "1",
+   "description": "Daily: payer rating drops, paying slower, over credit limit, big balances past 60 or 90 days. At once: broken promises and new disputes."
+  },
+  {
+   "fieldname": "risk_bell_enabled",
+   "fieldtype": "Check",
+   "label": "Notify in ERPNext (Bell)",
+   "default": "1",
+   "depends_on": "risk_alerts_enabled",
+   "description": "To the customer's Account Manager, or to Collections Managers when none is set."
+  },
+  {
+   "fieldname": "cb_risk",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "risk_digest_enabled",
+   "fieldtype": "Check",
+   "label": "Daily Email Digest",
+   "default": "1",
+   "depends_on": "risk_alerts_enabled",
+   "description": "One email each morning with new alerts. Follows dry run and the kill switch; uses the email account above."
+  },
+  {
+   "fieldname": "risk_digest_recipients",
+   "fieldtype": "Small Text",
+   "label": "Digest Recipients",
+   "depends_on": "eval:doc.risk_alerts_enabled && doc.risk_digest_enabled",
+   "description": "Email addresses, one per line or comma separated. Blank: every user with the Collections Manager role."
+  },
+  {
    "fieldname": "sb_web_login",
    "fieldtype": "Section Break",
    "label": "Web App Sign-in",
@@ -555,7 +601,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-13 12:00:00.000000",
+ "modified": "2026-12-13 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Settings",

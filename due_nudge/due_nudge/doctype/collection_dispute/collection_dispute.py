@@ -31,6 +31,9 @@ class CollectionDispute(Document):
 
 	def after_insert(self):
 		self.pause_reminders()
+		from due_nudge import risk
+
+		risk.on_dispute_opened(self)
 		from due_nudge.settings import get_settings
 
 		holds.assign(

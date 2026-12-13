@@ -22,6 +22,8 @@ scheduler_events = {
 	# Long queue: the scan can take more than the 5 minutes ERPNext allows a short job (To-Do 37).
 	"daily_long": [
 		"due_nudge.aging.scheduled_scan",
+		# Risk alerts and their email digest; never pauses reminders.
+		"due_nudge.risk.scheduled_run",
 	],
 	"hourly": [
 		"due_nudge.sending.process_send_queue",

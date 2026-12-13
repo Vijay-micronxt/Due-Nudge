@@ -59,6 +59,10 @@ def _close(doc, status: str, paid: float, unpaid: float, note: str | None = None
 	doc.save()
 	if note:
 		doc.add_comment("Info", note)
+	if status == BROKEN:
+		from due_nudge import risk
+
+		risk.on_promise_broken(doc)
 
 
 # ------------------------------------------------------------------ payments
