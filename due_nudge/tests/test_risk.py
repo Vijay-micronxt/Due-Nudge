@@ -207,6 +207,8 @@ class TestPromiseAndDisputeAlerts(RiskTestCase):
 		self.assertEqual(promises.close_due_promise(doc.name), promises.BROKEN)
 		[alert] = alerts(customer)
 		self.assertEqual((alert.alert_type, alert.severity), (risk.BROKEN_PROMISE, "High"))
+		# No amount on the promise: it was for the whole balance, never "Promised 0".
+		self.assertIn("whole balance", frappe.db.get_value(risk.ALERT, alert.name, "message"))
 		self.assertEqual(
 			frappe.db.get_value(risk.ALERT, alert.name, ["reference_doctype", "reference_name"]),
 			("Promise to Pay", doc.name),

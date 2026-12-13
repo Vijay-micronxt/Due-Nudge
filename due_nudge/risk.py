@@ -219,16 +219,24 @@ def on_promise_broken(promise) -> str | None:
 		return None
 
 
+def _promise_message(promise, unpaid: float) -> str:
+	"""A promise with no amount was for the whole balance."""
+	when = frappe.format(promise.promised_date, {"fieldtype": "Date"})
+	if flt(promise.amount) > 0:
+		return _("Promised {0} by {1}; {2} of it is still unpaid.").format(
+			_money(promise.amount, promise.currency), when, _money(unpaid, promise.currency)
+		)
+	return _("Promised to pay the whole balance by {0}; {1} is still unpaid.").format(
+		when, _money(unpaid, promise.currency)
+	)
+
+
 def _promise_alert(promise, settings) -> str | None:
 	amount = flt(promise.unpaid_amount) or flt(promise.amount)
 	return raise_alert(
 		promise.customer,
 		BROKEN_PROMISE,
-		_("Promised {0} by {1}; {2} of it is still unpaid.").format(
-			_money(promise.amount, promise.currency),
-			frappe.format(promise.promised_date, {"fieldtype": "Date"}),
-			_money(amount, promise.currency),
-		),
+		_promise_message(promise, amount),
 		f"promise:{promise.name}",
 		company=promise.company,
 		amount=amount,
