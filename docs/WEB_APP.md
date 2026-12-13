@@ -28,6 +28,22 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `reset_draft_to_template(name)` | POST | app users | wording back to the rule's email template for the draft's own lines |
 | `list_rules` | GET | app users | reminder steps |
 | `dashboard_stats` | GET | app users | overdue totals and aging in company currency, queue counts, recent collections |
+| `list_runs(limit)` | GET | app users | recent scans with counts and skip reasons |
+| `get_run(name)` | GET | app users | one scan with its errors and per-customer log |
+| `run_scan_now` | POST | managers | queue a scan now (same checks as the daily scan) |
+| `list_activity(search, target_type)` | GET | app users | the newest 200 comments and changes on Due Nudge records the user may read |
+| `get_worklist(search, customer_group, sort, overdue_only)` | GET | app users | one row per customer and currency: totals, aging, last reminder, approval mode |
+| `get_customer_360(customer)` | GET | app users | open invoices, reminders, history and contact settings for one customer |
+| `get_profile(customer)` / `save_profile(customer, profile)` | GET / POST | app users | contact settings; only managers may change `approval_mode` |
+| `rule_options` | GET | app users | customer groups, email templates, approved WhatsApp templates |
+| `save_rule(rule)` / `delete_rule(name)` | POST | managers | add or edit a reminder step; a step that has reminders cannot be deleted (switch it off) |
+| `preview_rule_matches(rule)` | POST | app users | who the step would catch today: customers, invoices, amount per currency, a sample |
+| `list_templates(all)` | GET | app users | the Email Templates Due Nudge uses (or all), the variables allowed, `can_edit` |
+| `validate_template(template)` | POST | app users | unknown variables and a trial render |
+| `save_template(template)` | POST | Email Template writers | checked first; saved with the user's ERPNext permission |
+| `preview_template(template, customer, stage)` | POST | app users | rendered with a customer's open invoices, or sample data; no payment links created |
+| `settings_options` | GET | managers | holiday lists, outgoing email accounts, currencies, approval modes |
+| `save_settings(settings)` | POST | managers | the switches, approval, timing and amount limits; see below |
 
 "App users" means Collections Manager, Collections Executive, System Manager or
 Administrator. Anyone else gets a permission error.
@@ -39,6 +55,26 @@ and not already in the message, keeping the "no invented numbers" rule.
 The workflow gained one transition, **Approved → Undo Approval → Pending Approval**, for
 Collections Executive and Manager. It is added on migrate. The send job only sends drafts
 that are still Approved, so an undone draft is never sent.
+
+## Screens and their rules
+
+- **Templates.** ERPNext lets only System Manager write Email Templates; Collections
+  Manager can read them. The app shows the editor read-only unless the user may write, and
+  does not grant anything extra.
+- **Customers.** Amounts are in each invoice's currency, converted to the company
+  currency for the worklist; a customer owing in two currencies gets two rows. Only
+  managers can change a customer's approval mode.
+- **Rules.** Deleting a step that already made reminders is refused, so the audit trail
+  keeps pointing at it; switch the step off instead.
+- **Settings (`save_settings`).** Saves only: on/off, dry run, default approval mode,
+  reminder expiry, quiet hours, holiday list, daily cap, approver switches, email on/off
+  and sending account, payment links on/off, and the amount limits per currency (the
+  table is replaced by the rows sent). It never changes the kill switch (that is
+  `set_kill_switch`, so a stale form cannot resume sending), WhatsApp, payment gateways,
+  AI or any password field; those stay in the desk. Pass `modified` from `get_settings`:
+  if someone saved the settings since, the save is refused with a timestamp error instead
+  of overwriting their change. The Collection Settings controller checks run as from the
+  desk. The app asks for confirmation before turning dry run off.
 
 ## Sign-in: OAuth 2 with PKCE
 

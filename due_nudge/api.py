@@ -138,8 +138,15 @@ def _hhmm(value) -> str:
 	return str(value)[:5].rjust(5, "0") if value else ""
 
 
+LIMIT_FIELDS = ("minimum_outstanding", "high_value_threshold", "auto_send_max_amount")
+
+
 def settings_view() -> dict:
-	"""The settings the web app shows. No secrets."""
+	"""The settings the web app shows. No secrets.
+
+	The top-level high_value_threshold and auto_send_max_amount are the row for
+	the site's default currency, kept for older screens; currency_limits has every row.
+	"""
 	s = frappe.get_cached_doc("Collection Settings")
 	currency = frappe.db.get_default("currency")
 	limit = next((row for row in s.get("currency_limits") or [] if row.currency == currency), None)
@@ -148,17 +155,26 @@ def settings_view() -> dict:
 		"kill_switch": bool(s.kill_switch),
 		"dry_run": bool(s.dry_run),
 		"default_mode": s.default_mode or "Manual",
+		"draft_expiry_days": cint(s.draft_expiry_days),
 		"quiet_hours_start": _hhmm(s.quiet_hours_start),
 		"quiet_hours_end": _hhmm(s.quiet_hours_end),
 		"holiday_list": s.holiday_list or "",
 		"daily_cap_per_customer": cint(s.daily_cap_per_customer),
 		"high_value_threshold": flt(limit.get("high_value_threshold")) if limit else 0,
 		"auto_send_max_amount": flt(limit.get("auto_send_max_amount")) if limit else 0,
+		"currency_limits": [
+			{"currency": row.currency, **{f: flt(row.get(f)) for f in LIMIT_FIELDS}}
+			for row in s.get("currency_limits") or []
+		],
 		"executive_can_approve": bool(s.executives_can_approve),
 		"block_self_approval": bool(s.block_self_approval_of_edits),
+		"email_enabled": bool(s.email_enabled),
 		"default_email_account": s.email_account or "",
+		"whatsapp_enabled": bool(s.whatsapp_enabled),
+		"whatsapp_provider": s.whatsapp_provider or "",
 		"payment_links_enabled": bool(s.payment_links_enabled),
 		"currency": currency,
+		"modified": str(s.modified) if s.modified else None,
 	}
 
 
@@ -175,6 +191,102 @@ def set_kill_switch(on) -> dict:
 	_require_manager()
 	doc = frappe.get_doc("Collection Settings")
 	doc.kill_switch = 1 if cint(on) else 0
+	doc.save()
+	frappe.clear_document_cache("Collection Settings", "Collection Settings")
+	return settings_view()
+
+
+# Web app field -> Collection Settings field. The kill switch has its own
+# method; WhatsApp, payment gateway, AI and secrets stay in the desk.
+SETTINGS_EDITABLE = {
+	"enabled": "enabled",
+	"dry_run": "dry_run",
+	"default_mode": "default_mode",
+	"draft_expiry_days": "draft_expiry_days",
+	"quiet_hours_start": "quiet_hours_start",
+	"quiet_hours_end": "quiet_hours_end",
+	"holiday_list": "holiday_list",
+	"daily_cap_per_customer": "daily_cap_per_customer",
+	"executive_can_approve": "executives_can_approve",
+	"block_self_approval": "block_self_approval_of_edits",
+	"email_enabled": "email_enabled",
+	"default_email_account": "email_account",
+	"payment_links_enabled": "payment_links_enabled",
+}
+SETTINGS_CHECKS = {
+	"enabled",
+	"dry_run",
+	"executives_can_approve",
+	"block_self_approval_of_edits",
+	"email_enabled",
+	"payment_links_enabled",
+}
+SETTINGS_INTS = {"draft_expiry_days", "daily_cap_per_customer"}
+SETTINGS_TIMES = {"quiet_hours_start", "quiet_hours_end"}
+
+
+def _settings_value(fieldname: str, value):
+	if fieldname in SETTINGS_CHECKS:
+		return 1 if cint(value) or value is True else 0
+	if fieldname in SETTINGS_INTS:
+		return cint(value)
+	if fieldname in SETTINGS_TIMES:
+		value = (value or "").strip()
+		if not value:
+			return None
+		parts = value.split(":")
+		if len(parts) not in (2, 3) or not all(p.isdigit() for p in parts):
+			frappe.throw(_("Enter quiet hours as HH:MM, e.g. 20:00."))
+		hour, minute = int(parts[0]), int(parts[1])
+		if not (0 <= hour <= 23 and 0 <= minute <= 59):
+			frappe.throw(_("Enter quiet hours as HH:MM, e.g. 20:00."))
+		return f"{hour:02d}:{minute:02d}:00"
+	return value or None
+
+
+@frappe.whitelist(methods=["GET"])
+def settings_options() -> dict:
+	"""Choices for the settings screen."""
+	_require_manager()
+	return {
+		"holiday_lists": frappe.get_all("Holiday List", pluck="name", order_by="name"),
+		"email_accounts": frappe.get_all(
+			"Email Account", filters={"enable_outgoing": 1}, pluck="name", order_by="name"
+		),
+		"currencies": frappe.get_all("Currency", filters={"enabled": 1}, pluck="name", order_by="name"),
+		"approval_modes": ["Manual", "Semi-auto", "Autopilot"],
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_settings(settings) -> dict:
+	"""Save the fields the web app edits. Saved with the user's own permissions,
+	so the settings controller's checks run as they do from the desk.
+
+	Pass ``modified`` from get_settings: if someone saved the settings since,
+	the save is refused instead of overwriting their change.
+	"""
+	_require_manager()
+	values = _parse(settings)
+	doc = frappe.get_doc("Collection Settings")
+	seen = values.get("modified")
+	if seen and doc.modified and get_datetime(seen) != get_datetime(doc.modified):
+		frappe.throw(
+			_("Someone changed the settings after you opened them. Reload and make your change again."),
+			frappe.TimestampMismatchError,
+		)
+	for key, fieldname in SETTINGS_EDITABLE.items():
+		if key in values:
+			doc.set(fieldname, _settings_value(fieldname, values[key]))
+	if isinstance(values.get("currency_limits"), list):
+		doc.set("currency_limits", [])
+		for row in values["currency_limits"]:
+			if not (row or {}).get("currency"):
+				continue
+			doc.append(
+				"currency_limits",
+				{"currency": row["currency"], **{f: flt(row.get(f)) for f in LIMIT_FIELDS}},
+			)
 	doc.save()
 	frappe.clear_document_cache("Collection Settings", "Collection Settings")
 	return settings_view()

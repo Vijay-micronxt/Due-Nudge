@@ -14,6 +14,7 @@ from due_nudge.tests.utils import (
 	make_exec_user,
 	make_invoice,
 	make_rule,
+	set_settings,
 )
 
 EXEC = "dn_screens_exec@example.com"
@@ -260,3 +261,63 @@ class TestRulesAndTemplates(ScreensCase):
 			api.save_template({"name": "_DN Web Tpl", "subject": "{{ nope }}", "body": "x"})
 		saved = api.save_template({"name": "_DN Web Tpl", "subject": "Dear {{ customer_name }}", "body": "x"})
 		self.assertEqual(saved["name"], "_DN Web Tpl")
+
+
+class TestSettings(ScreensCase):
+	def test_only_managers_read_options_and_save(self):
+		frappe.set_user(EXEC)
+		with self.assertRaises(frappe.PermissionError):
+			api.settings_options()
+		with self.assertRaises(frappe.PermissionError):
+			api.save_settings({"daily_cap_per_customer": 3})
+		frappe.set_user(MANAGER)
+		options = api.settings_options()
+		self.assertIn("Manual", options["approval_modes"])
+		self.assertIn("INR", options["currencies"])
+
+	def test_save_settings_maps_fields_and_keeps_kill_switch(self):
+		set_settings(kill_switch=1, dry_run=1)
+		frappe.set_user(MANAGER)
+		view = api.get_settings()
+		saved = api.save_settings(
+			{
+				"modified": view["modified"],
+				"daily_cap_per_customer": 2,
+				"quiet_hours_start": "21:30",
+				"quiet_hours_end": "8:00",
+				"executive_can_approve": False,
+				"block_self_approval": True,
+				"draft_expiry_days": 5,
+				"kill_switch": False,
+				"currency_limits": [
+					{"currency": "INR", "minimum_outstanding": 100, "high_value_threshold": 50000},
+					{"currency": ""},
+				],
+			}
+		)
+		self.assertEqual(saved["daily_cap_per_customer"], 2)
+		self.assertEqual(saved["quiet_hours_start"], "21:30")
+		self.assertEqual(saved["quiet_hours_end"], "08:00")
+		self.assertFalse(saved["executive_can_approve"])
+		self.assertTrue(saved["block_self_approval"])
+		self.assertEqual(saved["draft_expiry_days"], 5)
+		self.assertTrue(saved["kill_switch"], "the kill switch has its own method")
+		self.assertTrue(saved["dry_run"])
+		[limit] = saved["currency_limits"]
+		self.assertEqual(limit["currency"], "INR")
+		self.assertEqual(limit["high_value_threshold"], 50000)
+		self.assertEqual(limit["auto_send_max_amount"], 0)
+
+	def test_controller_checks_and_stale_saves_are_refused(self):
+		frappe.set_user(MANAGER)
+		view = api.get_settings()
+		with self.assertRaises(frappe.ValidationError):
+			api.save_settings({"quiet_hours_start": "25:00"})
+		with self.assertRaises(frappe.ValidationError):
+			api.save_settings({"quiet_hours_start": "20:00", "quiet_hours_end": ""})
+		with self.assertRaises(frappe.ValidationError):
+			api.save_settings({"daily_cap_per_customer": -1})
+		api.save_settings({"modified": view["modified"], "daily_cap_per_customer": 4})
+		with self.assertRaises(frappe.TimestampMismatchError):
+			api.save_settings({"modified": view["modified"], "daily_cap_per_customer": 5})
+		self.assertEqual(api.get_settings()["daily_cap_per_customer"], 4)
