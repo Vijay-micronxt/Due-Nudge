@@ -98,6 +98,41 @@ class TestApi(DueNudgeTestCase):
 		self.assertGreaterEqual(page["total"], 3)
 		self.assertTrue(set(names) & {r["name"] for r in api.list_drafts(page_size=500)["items"]})
 
+	def test_queue_filters_and_sort(self):
+		small = self.pending_draft(amount=500, days=10)
+		big = self.pending_draft(amount=9000, days=45)
+		mine = {small, big}
+		frappe.db.set_value("Collection Draft", big, "approval_reasons", "Amount above the limit")
+		frappe.db.set_value("Collection Draft", small, "creation", "2026-01-05 10:00:00")
+		frappe.set_user(EXEC)
+
+		def names(**kw) -> list[str]:
+			rows = api.list_drafts(status=PENDING_APPROVAL, page_size=500, **kw)["items"]
+			return [r["name"] for r in rows if r["name"] in mine]
+
+		self.assertEqual(names(min_days_overdue=30), [big])
+		self.assertEqual(names(min_amount=1000), [big])
+		self.assertEqual(names(escalated=1), [big])
+		self.assertEqual(names(channel="Email"), [big, small])
+		self.assertEqual(names(channel="WhatsApp"), [])
+		# Prepared on: both ends of the range are included.
+		self.assertEqual(names(from_date="2026-01-05", to_date="2026-01-05"), [small])
+		self.assertEqual(names(to_date="2026-01-04"), [])
+		self.assertEqual(names(from_date="2026-01-06"), [big])
+
+		self.assertEqual(names(sort="amount"), [big, small])
+		self.assertEqual(names(sort="overdue"), [big, small])
+		self.assertEqual(names(sort="oldest"), [small, big])
+		self.assertEqual(names(), [big, small])
+
+		for bad in (
+			{"sort": "random"},
+			{"channel": "Fax"},
+			{"from_date": "2026-02-01", "to_date": "2026-01-01"},
+		):
+			with self.assertRaises(frappe.ValidationError):
+				api.list_drafts(**bad)
+
 	# -------------------------------------------------------------- decisions
 
 	def test_approve_then_undo(self):
