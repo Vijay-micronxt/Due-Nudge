@@ -9,6 +9,12 @@ from due_nudge.constants import MANUAL
 
 
 class CollectionSettings(Document):
+	@property
+	def ai_status(self) -> str:
+		from due_nudge.ai.config import status_text
+
+		return status_text()
+
 	def validate(self):
 		if bool(self.quiet_hours_start) != bool(self.quiet_hours_end):
 			frappe.throw(_("Set both quiet hours start and end, or neither."))
@@ -26,6 +32,7 @@ class CollectionSettings(Document):
 					)
 		self.validate_whatsapp()
 		self.validate_payments()
+		self.validate_ai()
 		groups = [row.customer_group for row in self.group_defaults]
 		if len(groups) != len(set(groups)):
 			frappe.throw(_("Each customer group can appear only once in Customer Group Defaults."))
@@ -46,6 +53,26 @@ class CollectionSettings(Document):
 		if not self.whatsapp_paused:
 			self.whatsapp_paused_reason = None
 			self.whatsapp_paused_on = None
+
+	def validate_ai(self):
+		threshold = self.ai_confidence_threshold or 0
+		if not 0 <= threshold <= 100:
+			frappe.throw(_("Minimum Confidence must be between 0 and 100."))
+		for fieldname in ("promise_grace_days", "payment_claim_pause_days"):
+			if (self.get(fieldname) or 0) < 0:
+				frappe.throw(_("{0} cannot be negative.").format(self.meta.get_label(fieldname)))
+		if (self.ai_wording_enabled or self.ai_reply_reading_enabled) and (
+			self.has_value_changed("ai_wording_enabled") or self.has_value_changed("ai_reply_reading_enabled")
+		):
+			from due_nudge.ai.config import try_config
+
+			if not try_config():
+				frappe.msgprint(
+					_(
+						"No AI provider is set up in this site's site_config.json (key due_nudge_ai), so AI stays off: reminders use the plain template text and replies are left for a person."
+					),
+					indicator="orange",
+				)
 
 	def validate_payments(self):
 		if (

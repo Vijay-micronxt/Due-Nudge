@@ -2,7 +2,8 @@
 
 A message is matched to customers by its number. The text is never acted on except
 for an exact opt-out or opt-in keyword (whole message, any case). Everything else is
-logged for a person to read; reply classification is Phase 4.
+logged for a person to read and, when reply reading is on, read by the AI in the
+background (``due_nudge.replies``), which never sends anything itself.
 """
 
 from __future__ import annotations
@@ -164,6 +165,11 @@ def handle_inbound(event, settings, provider_name: str) -> str | None:
 			notes.append(apply_keyword(customer, keyword, name))
 	if keyword:
 		frappe.db.set_value(message_log.DOCTYPE, name, "review_note", "; ".join(notes) or None)
+	elif len(matched) == 1 and event.message_type in (None, "", "text") and (event.text or "").strip():
+		from due_nudge import replies
+
+		if replies.wants_reading(settings):
+			replies.queue(name)
 	return name
 
 

@@ -48,6 +48,8 @@ WORKFLOW_TRANSITIONS = [
 	(PENDING_APPROVAL, "Send Back", DRAFT, (EXE, MGR)),
 	(PENDING_APPROVAL, "Reject", CANCELLED, (EXE, MGR)),
 	(APPROVED, "Cancel", CANCELLED, (EXE, MGR)),
+	# Back to the queue before sending starts (the web app's Undo); the send job skips it.
+	(APPROVED, "Undo Approval", PENDING_APPROVAL, (EXE, MGR)),
 	(FAILED, "Retry", APPROVED, (MGR,)),
 	(FAILED, "Cancel", CANCELLED, (MGR,)),
 ]

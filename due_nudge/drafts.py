@@ -372,6 +372,25 @@ def whatsapp_parameters(draft) -> list[str]:
 	return json.loads(draft.whatsapp_parameters or "[]")
 
 
+def _ai_wording(channel, subject, body, aging, stage, contact_name, profile, settings):
+	"""AI wording for an email reminder; the plain template text for WhatsApp or when AI is off."""
+	from due_nudge.ai import drafting
+
+	if channel != CHANNEL_EMAIL:
+		return drafting.Wording(subject=subject, body=body)
+	return drafting.reword(
+		subject=subject,
+		body=body,
+		aging=aging,
+		stage=stage,
+		contact_name=contact_name,
+		context=build_context(aging, stage, contact_name, html=True),
+		profile=profile,
+		language=profile.get("preferred_language") if profile else None,
+		settings=settings,
+	)
+
+
 def open_drafts_of(aging: CustomerAging) -> list[str]:
 	"""Drafts of this customer, company and currency that are not yet sending or final."""
 	return frappe.get_all(
@@ -381,6 +400,7 @@ def open_drafts_of(aging: CustomerAging) -> list[str]:
 			"company": aging.company,
 			"currency": aging.currency,
 			"status": ["in", OPEN_STATUSES],
+			"draft_type": ["!=", "Reply"],
 		},
 		pluck="name",
 		order_by="creation asc",
@@ -431,6 +451,8 @@ def create_draft(
 	else:
 		message = {}
 		subject, body = render_email(rule["email_template"], aging, rule["stage_name"], contact_name)
+	wording = _ai_wording(channel, subject, body, aging, rule["stage_name"], contact_name, profile, settings)
+	subject, body = wording.subject, wording.body
 
 	draft = frappe.new_doc("Collection Draft")
 	draft.update(
@@ -458,8 +480,10 @@ def create_draft(
 			"whatsapp_parameters": message.get("parameters_json"),
 			"subject": subject,
 			"body": body,
-			"generated_by": "Rule",
-			"validation_status": "Not Required",
+			"generated_by": wording.generated_by,
+			"validation_status": wording.validation_status,
+			"validation_notes": wording.notes or None,
+			"ai_call": wording.ai_call,
 		}
 	)
 	for inv in aging.invoices:
@@ -489,11 +513,18 @@ def create_draft(
 		currency=aging.currency,
 		customer=aging.customer,
 	)
+	if wording.approval_reason:
+		decision.reasons.append(wording.approval_reason)
+		decision.requires_approval = True
 	draft.approval_mode = decision.mode
 	draft.approval_source = decision.source
 	draft.approval_reasons = "\n".join(decision.reasons)
 	draft.flags.ignore_permissions = True
 	draft.insert()
+	if wording.ai_call:
+		from due_nudge.ai import client as ai_client
+
+		ai_client.link_draft(wording.ai_call, draft.name)
 	reminders.create_records(draft, reminder_lines or [(inv, rule) for inv in aging.invoices])
 
 	if decision.requires_approval:

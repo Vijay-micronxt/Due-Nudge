@@ -94,15 +94,16 @@ def hard_escalations(
 	if has_open_dispute(customer):
 		reasons.append("Customer has an open dispute")
 
-	# TODO(Phase 4): force Manual when AI confidence < settings.confidence_threshold
-	#                or the reply intent is unclear.
+	# AI text that failed its check and replies the AI was unsure about are added by
+	# the callers (drafts.create_draft, replies); every draft is Manual until Phase 5.
 	# TODO(optional, Phase 5): first-ever overdue for a key account.
 	return reasons
 
 
 def has_open_dispute(customer: str | None) -> bool:
-	# TODO(Phase 4): check open Collection Dispute records for this customer.
-	return False
+	from due_nudge import holds
+
+	return holds.has_open_dispute(customer)
 
 
 def decide(

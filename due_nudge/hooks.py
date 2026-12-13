@@ -33,6 +33,7 @@ scheduler_events = {
 	],
 	"daily": [
 		"due_nudge.payments.expire_links",
+		"due_nudge.promises.check_due_promises",
 	],
 }
 
@@ -196,6 +197,8 @@ doc_events = {
 	"Payment Entry": {"on_submit": _SETTLEMENT, "on_cancel": _SETTLEMENT},
 	"Journal Entry": {"on_submit": _SETTLEMENT, "on_cancel": _SETTLEMENT},
 	"Sales Invoice": {"on_submit": _SETTLEMENT, "on_cancel": _SETTLEMENT},
+	# Email replies to reminders, threaded by Frappe's mail pull (Phase 4).
+	"Communication": {"after_insert": "due_nudge.replies.on_communication"},
 }
 
 # doc_events = {
