@@ -35,7 +35,12 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `get_run(name)` | GET | app users | one scan with its errors and per-customer log |
 | `run_scan_now` | POST | managers | queue a scan now (same checks as the daily scan) |
 | `list_activity(search, target_type)` | GET | app users | the newest 200 comments and changes on Due Nudge records the user may read |
-| `get_worklist(search, customer_group, sort, overdue_only)` | GET | app users | one row per customer and currency: totals, aging, last reminder, approval mode |
+| `get_worklist(search, customer_group, sort, overdue_only, owner, rating, stage)` | GET | app users | one row per customer and currency: totals, aging, last reminder, approval mode, payer rating with reasons, next action, promise and dispute status, account manager; filters `owner` (account manager), `rating` (A, B, C, D, New), `stage` (last step sent) |
+| `report_companies` | GET | app users | companies to report on, default first, with currency |
+| `report_dashboard(company, include_dry_run)` | GET | app users | this week and this month (collected, recovered after a reminder, promised, disputed), stuck customers, open promises and disputes, 12-month DSO, top 10 overdue |
+| `report_effectiveness(company, from_date, to_date, window, include_dry_run)` | GET | app users | reminders sent in the period, money collected within `window` (7, 14 or 30) days, reply rate, days to pay; totals and by step, channel, template and wording; see `docs/REPORTS.md` |
+| `report_promises(company, days)` | GET | app users | open promises, those closed in the last `days`, summary and kept-rate per customer |
+| `statement_of_account(customer, company)` | GET | app users | printable HTML statement of the customer's open invoices |
 | `get_customer_360(customer)` | GET | app users | open invoices, reminders, history and contact settings for one customer |
 | `get_profile(customer)` / `save_profile(customer, profile)` | GET / POST | app users | contact settings; only managers may change `approval_mode` |
 | `rule_options` | GET | app users | customer groups, email templates, approved WhatsApp templates |

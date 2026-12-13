@@ -26,7 +26,7 @@ from frappe.utils import (
 	split_emails,
 )
 
-from due_nudge import drafts, payments
+from due_nudge import drafts, payments, reports
 from due_nudge.constants import (
 	APPROVED,
 	COLLECTIONS_EXECUTIVE,
@@ -1362,6 +1362,18 @@ def _worklist_rows(lines: list[dict]) -> list[dict]:
 		if customers
 		else {}
 	)
+	owners = (
+		dict(
+			frappe.get_all(
+				"Customer",
+				filters={"name": ["in", customers]},
+				fields=["name", "account_manager"],
+				as_list=True,
+			)
+		)
+		if customers
+		else {}
+	)
 	last_sent = {}
 	if customers:
 		for d in frappe.get_all(
@@ -1407,6 +1419,9 @@ def _worklist_rows(lines: list[dict]) -> list[dict]:
 				if sent
 				else None,
 				"last_action_on": _iso(sent.sent_on) if sent else None,
+				"last_stage": sent.stage if sent else None,
+				"owner": owners.get(c) or None,
+				"owner_name": get_fullname(owners[c]) if owners.get(c) else None,
 				"waiting_for_review": cint(waiting.get(c)),
 				"do_not_contact": bool(profile.get("do_not_contact")),
 				"handle_personally": bool(profile.get("handle_personally")),
@@ -1425,24 +1440,60 @@ def _worklist_rows(lines: list[dict]) -> list[dict]:
 				if days >= max(low, 1) and (high is None or days <= high):
 					row["aging"][bucket] += amount
 	out = []
+	names = sorted({r["customer"] for r in rows.values()})
+	ratings = reports.payer_ratings(names)
+	promises, disputes = reports.promise_and_dispute_status(names)
 	for row in rows.values():
+		c = row["customer"]
+		rating = ratings.get(c) or {"rating": "New", "label": reports.RATING_TEXT["New"], "reasons": []}
+		row["rating"] = rating["rating"]
+		row["rating_label"] = rating["label"]
+		row["rating_reasons"] = rating["reasons"]
+		row["promise_status"] = promises.get(c)
+		row["open_disputes"] = disputes.get(c, 0)
 		row["open_invoice_count"] = len(row.pop("_invoices"))
 		row["total_outstanding"] = flt(row["total_outstanding"], 2)
 		row["overdue_amount"] = flt(row["overdue_amount"], 2)
 		row["aging"] = {k: flt(v, 2) for k, v in row["aging"].items()}
 		out.append(row)
+	actions = reports.next_actions(out)
+	for row in out:
+		row["next_action"] = actions.get(row["customer"])
 	return out
 
 
+RATINGS = ("A", "B", "C", "D", "New")
+
+
 @frappe.whitelist(methods=["GET"])
-def get_worklist(search=None, customer_group=None, sort="outstanding", overdue_only=1) -> list[dict]:
-	"""Customers with an open balance, in company currency, credits on account applied."""
+def get_worklist(
+	search=None,
+	customer_group=None,
+	sort="outstanding",
+	overdue_only=1,
+	owner=None,
+	rating=None,
+	stage=None,
+) -> list[dict]:
+	"""Customers with an open balance, in company currency, credits on account applied.
+
+	``owner``: the customer's account manager in ERPNext. ``rating``: payer rating A to D
+	or New. ``stage``: the last reminder step sent.
+	"""
 	_require_app_user()
+	if rating and rating not in RATINGS:
+		frappe.throw(_("Unknown payer rating: {0}").format(rating))
 	rows = _worklist_rows(_open_lines())
 	if cint(overdue_only):
 		rows = [r for r in rows if r["overdue_amount"] > 0]
 	if customer_group:
 		rows = [r for r in rows if r["customer_group"] == customer_group]
+	if owner:
+		rows = [r for r in rows if r["owner"] == owner]
+	if rating:
+		rows = [r for r in rows if r["rating"] == rating]
+	if stage:
+		rows = [r for r in rows if r["last_stage"] == stage]
 	if search and search.strip():
 		q = search.strip().lower()
 		rows = [r for r in rows if q in r["customer"].lower() or q in r["customer_name"].lower()]
@@ -1905,3 +1956,45 @@ def preview_template(template, customer: str | None = None, stage: str | None = 
 		doc.response_, drafts.build_context(group, stage, contact_name, html=True, pay_links=False), doc.name
 	)
 	return {"subject": subject.strip(), "body": body, "sample": group.customer_name}
+
+
+# ------------------------------------------------------------------ reports
+
+
+@frappe.whitelist(methods=["GET"])
+def report_companies() -> dict:
+	"""Companies to report on, with the default first."""
+	_require_app_user()
+	default = reports.default_company()
+	names = frappe.get_list("Company", pluck="name", order_by="name asc")
+	names.sort(key=lambda n: n != default)
+	return {
+		"default": default if default in names else (names[0] if names else None),
+		"companies": [{"name": n, "currency": reports.company_currency(n)} for n in names],
+	}
+
+
+@frappe.whitelist(methods=["GET"])
+def report_dashboard(company=None, include_dry_run=0) -> dict:
+	_require_app_user()
+	return reports.owner_dashboard(company, include_dry_run)
+
+
+@frappe.whitelist(methods=["GET"])
+def report_effectiveness(company=None, from_date=None, to_date=None, window=14, include_dry_run=0) -> dict:
+	_require_app_user()
+	return reports.effectiveness(company, from_date, to_date, window, include_dry_run)
+
+
+@frappe.whitelist(methods=["GET"])
+def report_promises(company=None, days=90) -> dict:
+	_require_app_user()
+	return reports.promise_tracker(company, days)
+
+
+@frappe.whitelist(methods=["GET"])
+def statement_of_account(customer: str, company=None) -> dict:
+	"""Printable statement of a customer's open invoices (HTML)."""
+	_require_app_user()
+	frappe.has_permission("Customer", "read", customer, throw=True)
+	return {"customer": customer, "html": reports.statement_of_account(customer, company)}
