@@ -289,7 +289,7 @@ class TestChangePassword(AuthCase):
 		from due_nudge import api
 
 		frappe.set_user(USER)
-		with self.assertRaises(frappe.AuthenticationError):
+		with self.assertRaises(frappe.ValidationError):  # a 417, not a 401 that signs the app out
 			api.change_password("not-it", self.NEW)
 		with self.assertRaises(frappe.ValidationError):
 			api.change_password(PASSWORD, PASSWORD)

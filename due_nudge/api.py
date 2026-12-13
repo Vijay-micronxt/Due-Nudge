@@ -226,7 +226,8 @@ def change_password(old_password: str, new_password: str) -> dict:
 	try:
 		check_password(user, old_password, delete_tracker_cache=False)
 	except frappe.AuthenticationError:
-		frappe.throw(_("Your current password is not right."), frappe.AuthenticationError)
+		# Not AuthenticationError: a 401 would read as "signed out" in the app.
+		frappe.throw(_("Your current password is not right."))
 	if new_password == old_password:
 		frappe.throw(_("Choose a password different from the current one."))
 	user_data = frappe.db.get_value(

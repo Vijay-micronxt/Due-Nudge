@@ -14,6 +14,9 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | Method | HTTP | Who | What |
 | --- | --- | --- | --- |
 | `me` | GET | app users | email, full name, `manager` or `executive` |
+| `get_my_profile` | GET | app users | your email, name, mobile, roles, last sign-in, password change date, two-factor |
+| `update_my_profile(first_name, last_name, mobile_no)` | POST | app users | your own name and mobile (where reset codes go by WhatsApp); stored as `+<country><number>` |
+| `change_password(old_password, new_password)` | POST | app users | needs the current password; site password policy applies; 10 per hour |
 | `get_settings` | GET | app users | switches and limits the app shows; never secrets |
 | `set_kill_switch(on)` | POST | managers | stop (1) or resume (0) all sending |
 | `list_drafts(status, stage, customer_group, min_amount, max_amount, search, page, page_size)` | GET | app users | page of drafts with invoice lines; `status` is a JSON list |
@@ -169,6 +172,14 @@ Each sign-in, failure and reset is in the ERPNext Activity Log.
 4. The user enters the code and a new password. The site's password policy applies. Five
    wrong codes cancel the code. A successful reset signs the user out everywhere: ERPNext
    sessions end and every web-app token for that user is revoked.
+
+### Change password (signed in)
+
+The **Profile and password** page in the app calls `due_nudge.api.change_password`. It
+checks the current password (a wrong one is an ordinary error, not a sign-out), refuses
+the same password, applies the site's password policy, then signs out every ERPNext
+session and every other web-app token for the user. The token making the call stays
+active, so the user stays signed in on this device. Each change is in the Activity Log.
 
 Only users with one of the roles above can reset here; others use ERPNext's own
 **Forgot password** page.
