@@ -681,3 +681,575 @@ def dashboard_stats() -> dict:
 			),
 		],
 	}
+
+
+# ------------------------------------------------------------------ scans
+
+RUN_FIELDS = [
+	"name",
+	"status",
+	"triggered_by",
+	"run_date",
+	"dry_run",
+	"kill_switch_on",
+	"started_on",
+	"finished_on",
+	"skip_reason",
+	"invoices_scanned",
+	"customers_scanned",
+	"drafts_created",
+	"drafts_superseded",
+	"errors_count",
+	"creation",
+	"owner",
+]
+RUN_SKIPS = (
+	("skipped_do_not_contact", "Do not contact"),
+	("skipped_paused", "Paused (promise, dispute or hold)"),
+	("skipped_no_rule", "No rule matched"),
+	("skipped_duplicate", "Already reminded at this step"),
+	("skipped_below_minimum", "Below the minimum amount"),
+	("skipped_disabled", "Customer disabled"),
+	("skipped_no_email", "No email or WhatsApp number"),
+)
+
+
+def _run_view(r: dict, full: bool = False) -> dict:
+	view = {
+		"name": r["name"],
+		"status": r.get("status") or "Queued",
+		"triggered_by": r.get("triggered_by") or "Scheduler",
+		"run_by": get_fullname(r["owner"]) if r.get("triggered_by") == "Manual" else None,
+		"run_date": str(r["run_date"]) if r.get("run_date") else None,
+		"started_on": _iso(r.get("started_on") or r.get("creation")),
+		"finished_on": _iso(r.get("finished_on")),
+		"dry_run": bool(r.get("dry_run")),
+		"kill_switch_on": bool(r.get("kill_switch_on")),
+		"skip_reason": r.get("skip_reason") or None,
+		"invoices_read": cint(r.get("invoices_scanned")),
+		"customers_seen": cint(r.get("customers_scanned")),
+		"drafts_created": cint(r.get("drafts_created")),
+		"drafts_superseded": cint(r.get("drafts_superseded")),
+		"errors_count": cint(r.get("errors_count")),
+		"skipped": [
+			{"reason": label, "count": cint(r.get(field))} for field, label in RUN_SKIPS if cint(r.get(field))
+		],
+	}
+	if full:
+		view["errors"] = [line for line in (r.get("error") or "").splitlines() if line.strip()]
+		view["log"] = r.get("log") or ""
+	return view
+
+
+@frappe.whitelist(methods=["GET"])
+def list_runs(limit=50) -> list[dict]:
+	_require_app_user()
+	rows = frappe.get_all(
+		"Collection Run",
+		fields=RUN_FIELDS + [f for f, _label in RUN_SKIPS],
+		order_by="creation desc",
+		limit=min(max(cint(limit), 1), 200),
+	)
+	return [_run_view(r) for r in rows]
+
+
+@frappe.whitelist(methods=["GET"])
+def get_run(name: str) -> dict:
+	_require_app_user()
+	doc = frappe.get_doc("Collection Run", name)
+	doc.check_permission("read")
+	return _run_view(doc.as_dict(), full=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def run_scan_now() -> dict:
+	"""Queue a scan now, as the button on Collection Settings does. Managers only.
+	The scan only makes drafts; it never sends."""
+	from due_nudge import aging
+
+	_require_manager()
+	return get_run(aging.run_scan_now())
+
+
+# ------------------------------------------------------------------ activity
+
+# Records whose history the activity page shows, with the name the page uses.
+ACTIVITY_DOCTYPES = {
+	DRAFT_DOCTYPE: "Reminder",
+	"Collection Rule": "Rule",
+	"Collection Settings": "Settings",
+	"Customer Collection Profile": "Customer",
+	"Promise to Pay": "Promise",
+	"Collection Dispute": "Dispute",
+	"Collection Payment Claim": "Payment claim",
+	"Collection WhatsApp Template": "WhatsApp template",
+}
+ACTIVITY_LIMIT = 200
+
+
+def _readable_doctypes(target_type: str | None) -> list[str]:
+	wanted = [d for d, label in ACTIVITY_DOCTYPES.items() if not target_type or label == target_type]
+	return [d for d in wanted if frappe.has_permission(d, "read")]
+
+
+def _version_summary(data: str) -> tuple[str, str | None]:
+	"""What changed in a Version record: an action and a short list of fields."""
+	try:
+		parsed = frappe.parse_json(data) or {}
+	except Exception:
+		return "Changed", None
+	changed = parsed.get("changed") or []
+	if parsed.get("comment_type") or not (changed or parsed.get("added") or parsed.get("removed")):
+		return "Changed", None
+	status = next((c for c in changed if c and c[0] in ("status", "workflow_state")), None)
+	if status:
+		return f"Status: {status[1] or '—'} → {status[2] or '—'}", None
+	labels = []
+	for c in changed[:6]:
+		if c and c[0] not in ("modified", "modified_by"):
+			labels.append(c[0].replace("_", " "))
+	for key in ("added", "removed", "row_changed"):
+		for row in (parsed.get(key) or [])[:3]:
+			if row and row[0]:
+				labels.append(str(row[0]).replace("_", " "))
+	return "Changed", ", ".join(dict.fromkeys(labels)) or None
+
+
+def _activity(
+	doctypes: list[str], search: str | None = None, records: dict[str, list[str]] | None = None
+) -> list[dict]:
+	"""Notes on records and changed fields, newest first. ``records`` limits it to
+	those names per DocType (a customer's page)."""
+	like = f"%{search.strip()}%" if search and search.strip() else None
+	comments, versions = [], []
+	for doctype in doctypes:
+		names = (records or {}).get(doctype) if records is not None else None
+		if records is not None and not names:
+			continue
+		comment_filters = [
+			["reference_doctype", "=", doctype],
+			["comment_type", "in", ["Info", "Comment", "Workflow", "Edit", "Created", "Cancelled"]],
+		]
+		version_filters = [["ref_doctype", "=", doctype]]
+		if names:
+			comment_filters.append(["reference_name", "in", names])
+			version_filters.append(["docname", "in", names])
+		if like:
+			comment_filters.append(["reference_name", "like", like])
+			version_filters.append(["docname", "like", like])
+		comments += frappe.get_all(
+			"Comment",
+			filters=comment_filters,
+			fields=[
+				"name",
+				"creation",
+				"owner",
+				"comment_type",
+				"reference_doctype",
+				"reference_name",
+				"content",
+			],
+			order_by="creation desc",
+			limit=ACTIVITY_LIMIT,
+		)
+		versions += frappe.get_all(
+			"Version",
+			filters=version_filters,
+			fields=["name", "creation", "owner", "ref_doctype", "docname", "data"],
+			order_by="creation desc",
+			limit=ACTIVITY_LIMIT,
+		)
+
+	names: dict[str, str] = {}
+
+	def who(user: str) -> str:
+		if user not in names:
+			names[user] = get_fullname(user) if user not in ("Administrator", "Guest") else user
+		return names[user]
+
+	entries = [
+		{
+			"name": f"c-{c.name}",
+			"when": _iso(c.creation),
+			"who": who(c.owner),
+			"action": c.comment_type if c.comment_type != "Info" else "Note",
+			"target_type": ACTIVITY_DOCTYPES[c.reference_doctype],
+			"doctype": c.reference_doctype,
+			"target": c.reference_name,
+			"details": frappe.utils.strip_html(c.content or "").strip()[:500] or None,
+		}
+		for c in comments
+	]
+	for v in versions:
+		action, details = _version_summary(v.data)
+		entries.append(
+			{
+				"name": f"v-{v.name}",
+				"when": _iso(v.creation),
+				"who": who(v.owner),
+				"action": action,
+				"target_type": ACTIVITY_DOCTYPES[v.ref_doctype],
+				"doctype": v.ref_doctype,
+				"target": v.docname,
+				"details": details,
+			}
+		)
+	entries.sort(key=lambda e: e["when"] or "", reverse=True)
+	return entries[:ACTIVITY_LIMIT]
+
+
+@frappe.whitelist(methods=["GET"])
+def list_activity(search: str | None = None, target_type: str | None = None) -> list[dict]:
+	"""Who did what to Due Nudge records: notes on records and changed fields.
+	Only records the user may read; newest first."""
+	_require_app_user()
+	return _activity(_readable_doctypes(target_type), search)
+
+
+# ------------------------------------------------------------------ customers
+
+PROFILE = "Customer Collection Profile"
+AGING_KEYS = (("b0_30", 0, 30), ("b31_60", 31, 60), ("b61_90", 61, 90), ("b90_plus", 91, None))
+PROFILE_FIELDS = (
+	"preferred_channel",
+	"preferred_language",
+	"tone",
+	"collections_contact",
+	"approval_mode",
+	"handle_personally",
+	"do_not_contact",
+	"do_not_contact_email",
+	"do_not_contact_whatsapp",
+	"whatsapp_consent",
+	"whatsapp_consent_source",
+	"whatsapp_consent_note",
+	"notes",
+)
+# Only managers change these from the web app: they decide how much a person checks.
+MANAGER_ONLY_PROFILE_FIELDS = ("approval_mode",)
+
+
+def _open_lines(customer: str | None = None) -> list[dict]:
+	from due_nudge import instalments
+
+	lines = instalments.open_lines({"customer": customer} if customer else None)
+	rates = {}
+	if lines:
+		rates = dict(
+			frappe.get_all(
+				"Sales Invoice",
+				filters={"name": ["in", list({ln["sales_invoice"] for ln in lines})]},
+				fields=["name", "conversion_rate"],
+				as_list=True,
+			)
+		)
+	today = getdate(nowdate())
+	for ln in lines:
+		ln["days_overdue"] = (today - getdate(ln["due_date"])).days
+		ln["base_outstanding"] = flt(ln["outstanding_amount"]) * (flt(rates.get(ln["sales_invoice"])) or 1)
+	return [ln for ln in lines if flt(ln["outstanding_amount"]) > 0]
+
+
+def _modes(settings, profiles: dict[str, dict]):
+	from due_nudge import approval, rules
+
+	lineages: dict[str | None, list[str]] = {}
+
+	def mode_for(customer: str, group: str | None) -> tuple[str, str]:
+		if group not in lineages:
+			lineages[group] = rules.group_lineage(group)
+		profile = profiles.get(customer) or {}
+		return approval.resolve_mode(
+			profile.get("approval_mode"),
+			None,
+			approval.group_default_mode(settings, lineages[group]),
+			settings.get("default_mode"),
+		)
+
+	return mode_for
+
+
+def _worklist_rows(lines: list[dict]) -> list[dict]:
+	settings = frappe.get_cached_doc("Collection Settings")
+	customers = sorted({ln["customer"] for ln in lines})
+	profiles = (
+		{
+			p.name: p
+			for p in frappe.get_all(
+				PROFILE,
+				filters={"name": ["in", customers]},
+				fields=["name", "approval_mode", "do_not_contact", "handle_personally"],
+			)
+		}
+		if customers
+		else {}
+	)
+	last_sent = {}
+	if customers:
+		for d in frappe.get_all(
+			DRAFT_DOCTYPE,
+			filters={"customer": ["in", customers], "status": ["in", list(SENT_STATUSES)]},
+			fields=["customer", "stage", "channel", "sent_on", "is_dry_run"],
+			order_by="sent_on desc",
+		):
+			last_sent.setdefault(d.customer, d)
+	waiting = {}
+	if customers:
+		waiting = dict(
+			frappe.get_all(
+				DRAFT_DOCTYPE,
+				filters={"customer": ["in", customers], "status": PENDING_APPROVAL},
+				fields=["customer", "count(name) as n"],
+				group_by="customer",
+				as_list=True,
+			)
+		)
+	mode_for = _modes(settings, profiles)
+	rows: dict[str, dict] = {}
+	for ln in lines:
+		c = ln["customer"]
+		row = rows.get(c)
+		if not row:
+			profile = profiles.get(c) or {}
+			mode, source = mode_for(c, ln.get("customer_group"))
+			sent = last_sent.get(c)
+			row = rows[c] = {
+				"customer": c,
+				"customer_name": ln.get("customer_name") or c,
+				"customer_group": ln.get("customer_group") or "",
+				"currency": frappe.db.get_default("currency"),
+				"total_outstanding": 0.0,
+				"overdue_amount": 0.0,
+				"oldest_days_overdue": 0,
+				"open_invoice_count": 0,
+				"aging": {key: 0.0 for key, _lo, _hi in AGING_KEYS},
+				"last_action": (f"{sent.stage} by {sent.channel}" + (" (dry run)" if sent.is_dry_run else ""))
+				if sent
+				else None,
+				"last_action_on": _iso(sent.sent_on) if sent else None,
+				"waiting_for_review": cint(waiting.get(c)),
+				"do_not_contact": bool(profile.get("do_not_contact")),
+				"handle_personally": bool(profile.get("handle_personally")),
+				"effective_mode": mode,
+				"mode_source": source,
+				"_invoices": set(),
+			}
+		amount = ln["base_outstanding"]
+		row["total_outstanding"] += amount
+		row["_invoices"].add(ln["sales_invoice"])
+		days = ln["days_overdue"]
+		if days > 0:
+			row["overdue_amount"] += amount
+			row["oldest_days_overdue"] = max(row["oldest_days_overdue"], days)
+			for key, low, high in AGING_KEYS:
+				if days >= max(low, 1) and (high is None or days <= high):
+					row["aging"][key] += amount
+	out = []
+	for row in rows.values():
+		row["open_invoice_count"] = len(row.pop("_invoices"))
+		row["total_outstanding"] = flt(row["total_outstanding"], 2)
+		row["overdue_amount"] = flt(row["overdue_amount"], 2)
+		row["aging"] = {k: flt(v, 2) for k, v in row["aging"].items()}
+		out.append(row)
+	return out
+
+
+@frappe.whitelist(methods=["GET"])
+def get_worklist(search=None, customer_group=None, sort="outstanding", overdue_only=1) -> list[dict]:
+	"""Customers with an open balance, in company currency, credits on account applied."""
+	_require_app_user()
+	rows = _worklist_rows(_open_lines())
+	if cint(overdue_only):
+		rows = [r for r in rows if r["overdue_amount"] > 0]
+	if customer_group:
+		rows = [r for r in rows if r["customer_group"] == customer_group]
+	if search and search.strip():
+		q = search.strip().lower()
+		rows = [r for r in rows if q in r["customer"].lower() or q in r["customer_name"].lower()]
+	if sort == "oldest":
+		rows.sort(key=lambda r: (-r["oldest_days_overdue"], -r["overdue_amount"]))
+	elif sort == "name":
+		rows.sort(key=lambda r: r["customer_name"].lower())
+	else:
+		rows.sort(key=lambda r: (-r["overdue_amount"], -r["total_outstanding"]))
+	return rows
+
+
+def _contacts_of(customer: str) -> list[dict]:
+	from due_nudge.phones import contact_mobile
+
+	names = frappe.get_all(
+		"Dynamic Link",
+		filters={"parenttype": "Contact", "link_doctype": "Customer", "link_name": customer},
+		pluck="parent",
+	)
+	out = []
+	for c in frappe.get_all(
+		"Contact",
+		filters={"name": ["in", names or [""]]},
+		fields=["name", "first_name", "last_name", "email_id", "is_primary_contact"],
+		order_by="is_primary_contact desc, first_name asc",
+	):
+		out.append(
+			{
+				"name": c.name,
+				"full_name": " ".join(filter(None, [c.first_name, c.last_name])) or c.name,
+				"email_id": c.email_id or None,
+				"mobile_no": contact_mobile(c.name) or None,
+			}
+		)
+	return out
+
+
+def profile_view(customer: str) -> dict:
+	if not frappe.db.exists("Customer", customer):
+		raise frappe.DoesNotExistError(_("Customer {0} not found.").format(customer))
+	cust = frappe.db.get_value("Customer", customer, ["customer_name", "customer_group"], as_dict=True)
+	exists = frappe.db.exists(PROFILE, customer)
+	doc = frappe.get_doc(PROFILE, customer) if exists else frappe.new_doc(PROFILE)
+	if exists:
+		doc.check_permission("read")
+	view = {
+		"customer": customer,
+		"customer_name": cust.customer_name,
+		"customer_group": cust.customer_group,
+		"exists": bool(exists),
+		**{f: doc.get(f) for f in PROFILE_FIELDS},
+		"contact_email": doc.get("contact_email") or None,
+		"alt_contacts": [
+			{
+				"contact": r.contact,
+				"email_id": r.email_id or None,
+				"mobile_no": r.mobile_no or None,
+				"cc_on_email": bool(r.cc_on_email),
+			}
+			for r in doc.get("alt_contacts") or []
+		],
+		"whatsapp_consent_on": _iso(doc.get("whatsapp_consent_on")),
+		"whatsapp_consent_by": get_fullname(doc.whatsapp_consent_by)
+		if doc.get("whatsapp_consent_by")
+		else None,
+		"whatsapp_opted_out_by_keyword": bool(doc.get("whatsapp_opted_out_by_keyword")),
+		"contacts": _contacts_of(customer),
+		"can_change_mode": _is_manager(),
+	}
+	for f in ("handle_personally", "do_not_contact", "do_not_contact_email", "do_not_contact_whatsapp"):
+		view[f] = bool(view[f])
+	view["whatsapp_consent"] = view["whatsapp_consent"] or "Unknown"
+	return view
+
+
+@frappe.whitelist(methods=["GET"])
+def get_profile(customer: str) -> dict:
+	_require_app_user()
+	return profile_view(customer)
+
+
+@frappe.whitelist(methods=["POST"])
+def save_profile(customer: str, profile) -> dict:
+	"""Create or update the customer's collection profile with the user's own permissions,
+	so the profile's checks (contacts belong to the customer, consent source) apply."""
+	_require_app_user()
+	values = frappe.parse_json(profile) if isinstance(profile, str) else (profile or {})
+	if not frappe.db.exists("Customer", customer):
+		raise frappe.DoesNotExistError(_("Customer {0} not found.").format(customer))
+	exists = frappe.db.exists(PROFILE, customer)
+	doc = frappe.get_doc(PROFILE, customer) if exists else frappe.new_doc(PROFILE)
+	doc.customer = customer
+	for f in PROFILE_FIELDS:
+		if f not in values:
+			continue
+		new = values.get(f)
+		if f in MANAGER_ONLY_PROFILE_FIELDS and (new or None) != (doc.get(f) or None) and not _is_manager():
+			raise frappe.PermissionError(_("Only a Collections Manager can change the approval mode."))
+		if f in ("handle_personally", "do_not_contact", "do_not_contact_email", "do_not_contact_whatsapp"):
+			new = 1 if new else 0
+		doc.set(f, new if new not in ("",) else None)
+	if "alt_contacts" in values:
+		doc.set(
+			"alt_contacts",
+			[
+				{"contact": r.get("contact"), "cc_on_email": 1 if r.get("cc_on_email") else 0}
+				for r in values.get("alt_contacts") or []
+				if r.get("contact")
+			],
+		)
+	doc.save() if exists else doc.insert()
+	return profile_view(customer)
+
+
+def _customer_records(customer: str) -> dict[str, list[str]]:
+	records = {
+		DRAFT_DOCTYPE: frappe.get_all(
+			DRAFT_DOCTYPE, filters={"customer": customer}, pluck="name", order_by="creation desc", limit=100
+		),
+		PROFILE: [customer] if frappe.db.exists(PROFILE, customer) else [],
+	}
+	for doctype in ("Promise to Pay", "Collection Dispute", "Collection Payment Claim"):
+		records[doctype] = frappe.get_all(doctype, filters={"customer": customer}, pluck="name", limit=100)
+	return records
+
+
+@frappe.whitelist(methods=["GET"])
+def get_customer_360(customer: str) -> dict:
+	"""One customer: open invoices, reminders, profile and history."""
+	_require_app_user()
+	profile = profile_view(customer)
+	lines = _open_lines(customer)
+	rows = _worklist_rows(lines)
+	row = (
+		rows[0]
+		if rows
+		else {
+			"customer": customer,
+			"customer_name": profile["customer_name"],
+			"customer_group": profile["customer_group"] or "",
+			"currency": frappe.db.get_default("currency"),
+			"total_outstanding": 0.0,
+			"overdue_amount": 0.0,
+			"oldest_days_overdue": 0,
+			"open_invoice_count": 0,
+			"aging": {key: 0.0 for key, _lo, _hi in AGING_KEYS},
+			"last_action": None,
+			"last_action_on": None,
+			"waiting_for_review": 0,
+			"do_not_contact": profile["do_not_contact"],
+			"handle_personally": profile["handle_personally"],
+			"effective_mode": settings_view()["default_mode"],
+			"mode_source": "Global",
+		}
+	)
+	invoices = [
+		{
+			"sales_invoice": ln["sales_invoice"],
+			"payment_term": ln.get("payment_term"),
+			"posting_date": str(ln["posting_date"]),
+			"due_date": str(ln["due_date"]),
+			"days_overdue": ln["days_overdue"],
+			"outstanding_amount": flt(ln["outstanding_amount"], 2),
+			"ledger_outstanding": flt(ln.get("ledger_outstanding"), 2),
+			"credit_applied": flt(ln.get("credit_applied"), 2),
+			"currency": ln["currency"],
+			"company": ln["company"],
+			"customer": customer,
+		}
+		for ln in sorted(lines, key=lambda x: (getdate(x["due_date"]), x["sales_invoice"]))
+	]
+	draft_rows = frappe.get_list(
+		DRAFT_DOCTYPE,
+		filters={"customer": customer},
+		fields=DRAFT_FIELDS,
+		order_by="creation desc",
+		limit=20,
+	)
+	draft_lines = _lines([r.name for r in draft_rows])
+	readable = set(_readable_doctypes(None))
+	records = {k: v for k, v in _customer_records(customer).items() if k in readable}
+	return {
+		"row": row,
+		"invoices": invoices,
+		"drafts": [_serialise(r, draft_lines[r.name]) for r in draft_rows],
+		"activity": _activity(list(records), records=records)[:50],
+		"profile": profile,
+		"companies": sorted({ln["company"] for ln in lines}),
+	}
