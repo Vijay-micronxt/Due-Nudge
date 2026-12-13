@@ -14,3 +14,4 @@ due_nudge.patches.v1_0.move_minimum_outstanding_to_currency_rows
 due_nudge.patches.v2_0.reminder_key_without_channel
 due_nudge.patches.v2_0.whatsapp_consent_defaults
 due_nudge.patches.v4_0.ai_check_status_and_draft_type
+due_nudge.patches.v6_0.risk_alert_defaults

@@ -38,6 +38,10 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `get_worklist(search, customer_group, sort, overdue_only, owner, rating, stage)` | GET | app users | one row per customer and currency: totals, aging, last reminder, approval mode, payer rating with reasons, next action, promise and dispute status, account manager; filters `owner` (account manager), `rating` (A, B, C, D, New), `stage` (last step sent) |
 | `report_companies` | GET | app users | companies to report on, default first, with currency |
 | `report_dashboard(company, include_dry_run)` | GET | app users | this week and this month (collected, recovered after a reminder, promised, disputed), stuck customers, open promises and disputes, 12-month DSO, top 10 overdue, 12 weeks of money in (after a reminder / other) and reminders sent by channel, overdue by payer rating |
+| `list_risk_alerts(status, alert_type, severity, company, customer, page, page_size)` | GET | app users | risk alerts, high first then newest; Open and Acknowledged unless `status` (list) is given |
+| `risk_alert_counts(company, customer)` | GET | app users | `open`, `acknowledged`, `high_open` |
+| `update_risk_alert(name, action, note)` | POST | app users with write | `acknowledge`, `resolve` or `reopen`, with an optional note; changes no reminder |
+| `run_risk_checks_now()` | POST | managers | queue today's risk checks (no digest) |
 | `report_effectiveness(company, from_date, to_date, window, include_dry_run)` | GET | app users | reminders sent in the period, money collected within `window` (7, 14 or 30) days, reply rate, days to pay; totals and by step, channel, template and wording; see `docs/REPORTS.md` |
 | `report_promises(company, days)` | GET | app users | open promises, those closed in the last `days`, summary and kept-rate per customer |
 | `statement_of_account(customer, company)` | GET | app users | printable HTML statement of the customer's open invoices |

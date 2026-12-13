@@ -997,7 +997,8 @@ def dashboard_stats(company: str | None = None) -> dict:
 
 	start_of_day = get_datetime(today)
 	sent_today = frappe.db.count(
-		DRAFT_DOCTYPE, {"status": ["in", list(SENT_STATUSES)], "sent_on": [">=", start_of_day], "company": company}
+		DRAFT_DOCTYPE,
+		{"status": ["in", list(SENT_STATUSES)], "sent_on": [">=", start_of_day], "company": company},
 	)
 	failed = frappe.get_all(
 		DRAFT_DOCTYPE,
@@ -1139,6 +1140,126 @@ def run_scan_now() -> dict:
 
 	_require_manager()
 	return get_run(aging.run_scan_now())
+
+
+# ------------------------------------------------------------------ risk alerts
+
+RISK_ALERT = "Collection Risk Alert"
+RISK_ACTIVE = ("Open", "Acknowledged")
+RISK_STATUSES = ("Open", "Acknowledged", "Resolved")
+RISK_FIELDS = [
+	"name",
+	"status",
+	"alert_type",
+	"severity",
+	"customer",
+	"customer_name",
+	"company",
+	"amount",
+	"currency",
+	"message",
+	"raised_on",
+	"assigned_to",
+	"reference_doctype",
+	"reference_name",
+	"acknowledged_by",
+	"acknowledged_on",
+	"resolved_by",
+	"resolved_on",
+	"note",
+	"notified",
+	"digest_status",
+]
+RISK_ACTIONS = {"acknowledge": "Acknowledged", "resolve": "Resolved", "reopen": "Open"}
+
+
+def _risk_filters(status=None, alert_type=None, severity=None, company=None, customer=None) -> list:
+	statuses = _names(status) if status else list(RISK_ACTIVE)
+	bad = set(statuses) - set(RISK_STATUSES)
+	if bad:
+		frappe.throw(_("Unknown alert status: {0}").format(", ".join(sorted(bad))))
+	filters = [[RISK_ALERT, "status", "in", statuses]]
+	if alert_type:
+		filters.append([RISK_ALERT, "alert_type", "in", _names(alert_type)])
+	if severity:
+		filters.append([RISK_ALERT, "severity", "=", severity])
+	if company:
+		filters.append([RISK_ALERT, "company", "=", company])
+	if customer:
+		filters.append([RISK_ALERT, "customer", "=", customer])
+	return filters
+
+
+@frappe.whitelist(methods=["GET"])
+def list_risk_alerts(
+	status=None, alert_type=None, severity=None, company=None, customer=None, page=1, page_size=50
+) -> dict:
+	"""Risk alerts the user may read, high severity first, newest first. Open and
+	Acknowledged unless a status is given."""
+	_require_app_user()
+	filters = _risk_filters(status, alert_type, severity, company, customer)
+	page = max(1, cint(page) or 1)
+	page_size = min(MAX_PAGE_SIZE, max(1, cint(page_size) or 50))
+	items = frappe.get_list(
+		RISK_ALERT,
+		filters=filters,
+		fields=RISK_FIELDS,
+		order_by="severity asc, raised_on desc",
+		start=(page - 1) * page_size,
+		page_length=page_size,
+	)
+	return {
+		"items": items,
+		"total": len(frappe.get_list(RISK_ALERT, filters=filters, pluck="name")),
+		"page": page,
+		"page_size": page_size,
+	}
+
+
+@frappe.whitelist(methods=["GET"])
+def risk_alert_counts(company=None, customer=None) -> dict:
+	"""Open and acknowledged alerts, and how many open ones are high severity."""
+	_require_app_user()
+	rows = frappe.get_list(
+		RISK_ALERT,
+		filters=_risk_filters(list(RISK_ACTIVE), company=company, customer=customer),
+		fields=["status", "severity"],
+	)
+	return {
+		"open": sum(1 for r in rows if r.status == "Open"),
+		"acknowledged": sum(1 for r in rows if r.status == "Acknowledged"),
+		"high_open": sum(1 for r in rows if r.status == "Open" and r.severity == "High"),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_risk_alert(name: str, action: str, note: str | None = None) -> dict:
+	"""Acknowledge, resolve or reopen an alert, with an optional note. It changes no reminder."""
+	_require_app_user()
+	if action not in RISK_ACTIONS:
+		frappe.throw(_("Unknown action: {0}").format(action))
+	doc = frappe.get_doc(RISK_ALERT, name)
+	doc.check_permission("write")
+	doc.status = RISK_ACTIONS[action]
+	note = (note or "").strip()
+	if note:
+		stamp = f"{frappe.utils.format_datetime(frappe.utils.now_datetime())}, {frappe.session.user}"
+		doc.note = "\n".join(filter(None, [doc.note, f"{stamp}: {note}"]))
+	doc.save()
+	return {f: doc.get(f) for f in RISK_FIELDS}
+
+
+@frappe.whitelist(methods=["POST"])
+def run_risk_checks_now() -> dict:
+	"""Queue today's risk checks (not the digest). Managers only."""
+	_require_manager()
+	frappe.enqueue(
+		"due_nudge.risk.run_checks",
+		queue="long",
+		job_id="due_nudge_risk_checks",
+		deduplicate=True,
+	)
+	return {"queued": True}
 
 
 # ------------------------------------------------------------------ activity

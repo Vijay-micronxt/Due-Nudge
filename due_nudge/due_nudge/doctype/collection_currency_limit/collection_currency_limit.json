@@ -9,7 +9,8 @@
   "currency",
   "minimum_outstanding",
   "high_value_threshold",
-  "auto_send_max_amount"
+  "auto_send_max_amount",
+  "risk_alert_amount"
  ],
  "fields": [
   {
@@ -43,13 +44,22 @@
    "in_list_view": 1,
    "label": "Auto Send Max Amount",
    "options": "currency"
+  },
+  {
+   "fieldname": "risk_alert_amount",
+   "fieldtype": "Currency",
+   "label": "Big Balance Alert At",
+   "options": "currency",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Raise a risk alert when a customer's overdue balance in this currency is at least this much and passes 60 or 90 days. Blank: no big-balance alert for this currency."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-08 11:00:00.000000",
+ "modified": "2026-12-13 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Currency Limit",
