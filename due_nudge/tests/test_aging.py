@@ -205,11 +205,13 @@ class TestAgingScan(DueNudgeTestCase):
 		approve(drafts[0].name)
 		self.assertEqual(sending.send_draft(drafts[0].name, now=NOON).outcome, sending.OUTCOME_DEFERRED)
 
-	def test_no_usable_email_skipped(self):
+	def test_no_usable_email_makes_a_draft_without_recipient(self):
+		# Shown in the queue so a person adds a contact; approving needs a recipient.
 		customer = make_customer(email=None)
 		make_invoice(customer, 1000, days_overdue=10)
 		run = self.run_scan()
-		self.assertEqual(drafts_for(customer), [])
+		[draft] = drafts_for(customer)
+		self.assertFalse(frappe.db.get_value("Collection Draft", draft.name, "recipients"))
 		self.assertGreaterEqual(run.skipped_no_email, 1)
 		self.assertIn("No usable email", run.log)
 
@@ -219,7 +221,8 @@ class TestAgingScan(DueNudgeTestCase):
 		frappe.db.set_value("Customer", customer, "email_id", "generic@example.com")
 		make_invoice(customer, 1000, days_overdue=10)
 		self.run_scan()
-		self.assertEqual(drafts_for(customer), [])
+		[draft] = drafts_for(customer)
+		self.assertFalse(frappe.db.get_value("Collection Draft", draft.name, "recipients"))
 
 	def test_disabled_customer_skipped_with_own_counter(self):
 		customer = make_customer()

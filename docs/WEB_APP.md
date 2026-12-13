@@ -16,7 +16,7 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `me` | GET | app users | email, full name, `manager` or `executive` |
 | `get_settings` | GET | app users | switches and limits the app shows; never secrets |
 | `set_kill_switch(on)` | POST | managers | stop (1) or resume (0) all sending |
-| `list_drafts(status, stage, customer_group, min_amount, max_amount, search, page, page_size)` | GET | app users | page of drafts with invoice lines; `status` is a JSON list |
+| `list_drafts(status, stage, customer_group, min_amount, max_amount, search, page, page_size, needs_contact)` | GET | app users | page of drafts with invoice lines; `status` is a JSON list; `needs_contact=1` only those with no email or WhatsApp number; the answer's `needs_contact` counts them across the queue |
 | `count_drafts` | GET | app users | count per status |
 | `get_draft(name)` | GET | app users | one draft, with `body`, `body_preview` and `payment_links` |
 | `approve_drafts(names)` | POST | approvers | workflow Approve, one by one; returns `done` and `skipped` with reasons |
@@ -24,7 +24,7 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `undo_decision(names)` | POST | app users | workflow Undo Approval: back to Pending Approval while not yet sending |
 | `cancel_draft(name, reason)` | POST | app users | Cancel (or Reject when pending) with a reason |
 | `retry_draft(name)` | POST | managers (workflow) | Failed back to Approved |
-| `update_draft(name, subject, body, recipients, cc)` | POST | app users | edit before approval; marks the draft as edited by hand |
+| `update_draft(name, subject, body, recipients, cc, whatsapp_number)` | POST | app users | edit before approval; marks the draft as edited by hand; `whatsapp_number` for WhatsApp reminders |
 | `reset_draft_to_template(name)` | POST | app users | wording back to the rule's email template for the draft's own lines |
 | `list_rules` | GET | app users | reminder steps |
 | `dashboard_stats` | GET | app users | overdue totals and aging in company currency, queue counts, recent collections |
@@ -55,6 +55,18 @@ and not already in the message, keeping the "no invented numbers" rule.
 The workflow gained one transition, **Approved → Undo Approval → Pending Approval**, for
 Collections Executive and Manager. It is added on migrate. The send job only sends drafts
 that are still Approved, so an undone draft is never sent.
+
+## Customers with no email or WhatsApp number
+
+The scan no longer skips them. It makes the reminder without a recipient (email when the
+rule has an email template, else WhatsApp with no number), adds a note on it, and the
+scan log says "Draft created, needs a contact". The Collection Run counter
+`skipped_no_email` now counts these reminders. Each reminder has `blockers`, for example
+"No email address…", and cannot be approved until it has a recipient: the Collection
+Draft controller refuses it, from the desk and the app alike. A person can type the
+address or number on the reminder, or add it to the customer's contact in ERPNext: the
+next scan fills it into the open reminder (unless someone typed recipients by hand).
+Do-not-contact customers are still skipped.
 
 ## Screens and their rules
 
