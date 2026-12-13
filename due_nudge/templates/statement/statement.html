@@ -14,9 +14,9 @@
 </style>
 </head>
 <body>
-	<h1>{{ company }}</h1>
-	<div class="muted">{{ _("Statement of overdue invoices") }} &middot; {{ statement_date }}</div>
-	<p><b>{{ customer_name }}</b></p>
+	<h1>{{ company | e }}</h1>
+	<div class="muted">{{ heading or _("Statement of overdue invoices") }} &middot; {{ statement_date }}</div>
+	<p><b>{{ customer_name | e }}</b></p>
 	<table>
 		<thead>
 			<tr>
