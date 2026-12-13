@@ -237,3 +237,81 @@ class TestPasswordReset(AuthCase):
 		frappe.cache().delete_value(auth_api._code_key(USER))
 		self.forgot(channel="email")
 		self.assertEqual(len(self.emails_to(USER)), len(cases) + 1)
+
+
+class TestMyProfile(AuthCase):
+	def test_profile_read_and_edit_own_name_and_mobile(self):
+		from due_nudge import api
+
+		frappe.set_user(USER)
+		profile = api.get_my_profile()
+		self.assertEqual(profile["email"], USER)
+		self.assertEqual(profile["role"], "executive")
+		self.assertFalse(profile["two_factor"])
+		saved = api.update_my_profile("Asha", "Rao", "98765 43210")
+		self.assertEqual(saved["full_name"], "Asha Rao")
+		self.assertEqual(saved["mobile_no"], "+919876543210")
+		self.assertEqual(api.update_my_profile("Asha", "", "")["mobile_no"], "")
+		with self.assertRaises(frappe.ValidationError):
+			api.update_my_profile("Asha", "Rao", "12345")
+		with self.assertRaises(frappe.ValidationError):
+			api.update_my_profile("  ")
+
+	def test_outsiders_have_no_profile_here(self):
+		from due_nudge import api
+
+		frappe.set_user(OUTSIDER)
+		with self.assertRaises(frappe.PermissionError):
+			api.get_my_profile()
+		with self.assertRaises(frappe.PermissionError):
+			api.change_password(PASSWORD, "Another-Long-Pass-77")
+
+
+class TestChangePassword(AuthCase):
+	NEW = "Granite-Harbour-Lanterns-58"
+
+	def token(self, name: str) -> str:
+		frappe.get_doc(
+			{
+				"doctype": "OAuth Bearer Token",
+				"client": self.client,
+				"user": USER,
+				"access_token": name,
+				"refresh_token": f"r-{name}",
+				"scopes": "all",
+				"expires_in": 3600,
+				"status": "Active",
+			}
+		).insert(ignore_permissions=True)
+		return name
+
+	def test_wrong_or_same_password_is_refused(self):
+		from due_nudge import api
+
+		frappe.set_user(USER)
+		with self.assertRaises(frappe.AuthenticationError):
+			api.change_password("not-it", self.NEW)
+		with self.assertRaises(frappe.ValidationError):
+			api.change_password(PASSWORD, PASSWORD)
+		frappe.set_user("Administrator")
+		self.assertEqual(check_password(USER, PASSWORD), USER)
+
+	def test_change_keeps_this_sign_in_and_ends_the_others(self):
+		from due_nudge import api
+
+		here, other = self.token("dn-tok-here"), self.token("dn-tok-other")
+		frappe.set_user(USER)
+		with patch.object(api, "_current_token", return_value=here):
+			api.change_password(PASSWORD, self.NEW)
+		frappe.set_user("Administrator")
+		self.assertEqual(check_password(USER, self.NEW), USER)
+		with self.assertRaises(frappe.AuthenticationError):
+			check_password(USER, PASSWORD)
+		status = lambda t: frappe.db.get_value("OAuth Bearer Token", t, "status")  # noqa: E731
+		self.assertEqual(status(here), "Active")
+		self.assertEqual(status(other), "Revoked")
+		self.assertTrue(
+			frappe.db.exists(
+				"Activity Log", {"user": USER, "subject": "Password changed from the Due Nudge web app"}
+			)
+		)

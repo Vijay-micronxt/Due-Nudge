@@ -14,6 +14,7 @@ from __future__ import annotations
 import frappe
 from frappe import _
 from frappe.model.workflow import apply_workflow
+from frappe.rate_limiter import rate_limit
 from frappe.utils import (
 	add_days,
 	cint,
@@ -132,6 +133,122 @@ def me() -> dict:
 		"full_name": get_fullname(user),
 		"role": "manager" if _is_manager() else "executive",
 	}
+
+
+# ------------------------------------------------------------------ my profile
+
+PROFILE_NAME_FIELDS = ("first_name", "last_name")
+
+
+def _my_profile() -> dict:
+	user = frappe.session.user
+	u = frappe.db.get_value(
+		"User",
+		user,
+		[
+			"email",
+			"first_name",
+			"last_name",
+			"full_name",
+			"mobile_no",
+			"last_login",
+			"last_password_reset_date",
+		],
+		as_dict=True,
+	)
+	from frappe.twofactor import two_factor_is_enabled
+
+	return {
+		"email": u.email or user,
+		"first_name": u.first_name or "",
+		"last_name": u.last_name or "",
+		"full_name": u.full_name or get_fullname(user),
+		"mobile_no": u.mobile_no or "",
+		"role": "manager" if _is_manager() else "executive",
+		"roles": sorted(_roles() & APP_ROLES),
+		"last_login": _iso(u.last_login),
+		"last_password_change": _iso(u.last_password_reset_date),
+		"two_factor": bool(two_factor_is_enabled(user)),
+	}
+
+
+@frappe.whitelist(methods=["GET"])
+def get_my_profile() -> dict:
+	_require_app_user()
+	return _my_profile()
+
+
+@frappe.whitelist(methods=["POST"])
+def update_my_profile(first_name: str, last_name: str | None = None, mobile_no: str | None = None) -> dict:
+	"""Change your own name and mobile number (the number password-reset codes go to by
+	WhatsApp). Only these fields; email and roles are changed by an administrator in ERPNext."""
+	from due_nudge import phones
+
+	_require_app_user()
+	first_name = (first_name or "").strip()
+	if not first_name:
+		frappe.throw(_("Enter your first name."))
+	mobile = (mobile_no or "").strip()
+	if mobile:
+		country = frappe.db.get_single_value("Collection Settings", "default_country_code") or "91"
+		number = phones.normalise(mobile, country)
+		if not number:
+			frappe.throw(_("Enter a mobile number with country code, e.g. +91 98765 43210."))
+		mobile = f"+{number}"
+	doc = frappe.get_doc("User", frappe.session.user)
+	doc.first_name = first_name
+	doc.last_name = (last_name or "").strip() or None
+	doc.mobile_no = mobile or None
+	# A user may not have write access to the User DocType; this changes only their own
+	# name and mobile, and the User controller's checks still run.
+	doc.save(ignore_permissions=True)
+	return _my_profile()
+
+
+def _current_token() -> str | None:
+	header = frappe.get_request_header("Authorization") or ""
+	kind, _sep, token = header.partition(" ")
+	return token.strip() if kind.lower() == "bearer" and token.strip() else None
+
+
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=10, seconds=60 * 60)
+def change_password(old_password: str, new_password: str) -> dict:
+	"""Change your own password with the current one. Signs out every other ERPNext session
+	and every other web-app sign-in; this one stays signed in."""
+	from frappe.core.doctype.user.user import handle_password_test_fail, test_password_strength
+	from frappe.utils.password import check_password, update_password
+
+	_require_app_user()
+	user = frappe.session.user
+	if not old_password or not new_password:
+		frappe.throw(_("Enter your current password and a new one."))
+	try:
+		check_password(user, old_password, delete_tracker_cache=False)
+	except frappe.AuthenticationError:
+		frappe.throw(_("Your current password is not right."), frappe.AuthenticationError)
+	if new_password == old_password:
+		frappe.throw(_("Choose a password different from the current one."))
+	user_data = frappe.db.get_value(
+		"User", user, ["first_name", "middle_name", "last_name", "email", "birth_date"]
+	)
+	result = test_password_strength(new_password, user_data=user_data)
+	feedback = (result or {}).get("feedback") or {}
+	if result and not feedback.get("password_policy_validation_passed", False):
+		handle_password_test_fail(feedback)
+
+	update_password(user=user, pwd=new_password, logout_all_sessions=True)
+	frappe.db.set_value("User", user, "last_password_reset_date", frappe.utils.today())
+	token = _current_token()
+	frappe.db.sql(
+		"""update `tabOAuth Bearer Token` set status='Revoked'
+		where user=%s and status='Active' and name != %s""",
+		(user, token or ""),
+	)
+	from due_nudge.auth_api import _log
+
+	_log(_("Password changed from the Due Nudge web app"), user)
+	return {"message": _("Your password has been changed. Other devices are signed out.")}
 
 
 def _hhmm(value) -> str:
