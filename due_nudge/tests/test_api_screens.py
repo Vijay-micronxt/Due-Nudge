@@ -153,3 +153,11 @@ class TestCustomers(ScreensCase):
 		frappe.set_user(EXEC)
 		with self.assertRaises(frappe.ValidationError):
 			api.save_profile(customer, {"collections_contact": contact})
+
+	def test_amounts_are_in_the_company_currency(self):
+		customer = make_customer()
+		make_invoice(customer, amount=800, days_overdue=12)
+		frappe.set_user(EXEC)
+		[row] = api.get_worklist(search=customer)
+		company = frappe.db.get_value("Sales Invoice", {"customer": customer}, "company")
+		self.assertEqual(row["currency"], frappe.db.get_value("Company", company, "default_currency"))

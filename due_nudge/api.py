@@ -929,6 +929,13 @@ PROFILE_FIELDS = (
 MANAGER_ONLY_PROFILE_FIELDS = ("approval_mode",)
 
 
+def _default_company_currency() -> str | None:
+	company = frappe.defaults.get_user_default("Company") or frappe.db.get_default("company")
+	return (
+		frappe.get_cached_value("Company", company, "default_currency") if company else None
+	) or frappe.db.get_default("currency")
+
+
 def _open_lines(customer: str | None = None) -> list[dict]:
 	from due_nudge import instalments
 
@@ -944,9 +951,14 @@ def _open_lines(customer: str | None = None) -> list[dict]:
 			)
 		)
 	today = getdate(nowdate())
+	company_currency: dict[str, str] = {}
 	for ln in lines:
 		ln["days_overdue"] = (today - getdate(ln["due_date"])).days
 		ln["base_outstanding"] = flt(ln["outstanding_amount"]) * (flt(rates.get(ln["sales_invoice"])) or 1)
+		company = ln["company"]
+		if company not in company_currency:
+			company_currency[company] = frappe.get_cached_value("Company", company, "default_currency")
+		ln["base_currency"] = company_currency[company] or ln["currency"]
 	return [ln for ln in lines if flt(ln["outstanding_amount"]) > 0]
 
 
@@ -1005,24 +1017,26 @@ def _worklist_rows(lines: list[dict]) -> list[dict]:
 			)
 		)
 	mode_for = _modes(settings, profiles)
-	rows: dict[str, dict] = {}
+	# One row per customer and company currency: amounts in different currencies are never added.
+	rows: dict[tuple[str, str], dict] = {}
 	for ln in lines:
 		c = ln["customer"]
-		row = rows.get(c)
+		key = (c, ln["base_currency"])
+		row = rows.get(key)
 		if not row:
 			profile = profiles.get(c) or {}
 			mode, source = mode_for(c, ln.get("customer_group"))
 			sent = last_sent.get(c)
-			row = rows[c] = {
+			row = rows[key] = {
 				"customer": c,
 				"customer_name": ln.get("customer_name") or c,
 				"customer_group": ln.get("customer_group") or "",
-				"currency": frappe.db.get_default("currency"),
+				"currency": ln["base_currency"],
 				"total_outstanding": 0.0,
 				"overdue_amount": 0.0,
 				"oldest_days_overdue": 0,
 				"open_invoice_count": 0,
-				"aging": {key: 0.0 for key, _lo, _hi in AGING_KEYS},
+				"aging": {bucket: 0.0 for bucket, _lo, _hi in AGING_KEYS},
 				"last_action": (f"{sent.stage} by {sent.channel}" + (" (dry run)" if sent.is_dry_run else ""))
 				if sent
 				else None,
@@ -1041,9 +1055,9 @@ def _worklist_rows(lines: list[dict]) -> list[dict]:
 		if days > 0:
 			row["overdue_amount"] += amount
 			row["oldest_days_overdue"] = max(row["oldest_days_overdue"], days)
-			for key, low, high in AGING_KEYS:
+			for bucket, low, high in AGING_KEYS:
 				if days >= max(low, 1) and (high is None or days <= high):
-					row["aging"][key] += amount
+					row["aging"][bucket] += amount
 	out = []
 	for row in rows.values():
 		row["open_invoice_count"] = len(row.pop("_invoices"))
@@ -1114,7 +1128,7 @@ def profile_view(customer: str) -> dict:
 		"customer_name": cust.customer_name,
 		"customer_group": cust.customer_group,
 		"exists": bool(exists),
-		**{f: doc.get(f) for f in PROFILE_FIELDS},
+		**{f: doc.get(f) or None for f in PROFILE_FIELDS},
 		"contact_email": doc.get("contact_email") or None,
 		"alt_contacts": [
 			{
@@ -1196,7 +1210,7 @@ def get_customer_360(customer: str) -> dict:
 	_require_app_user()
 	profile = profile_view(customer)
 	lines = _open_lines(customer)
-	rows = _worklist_rows(lines)
+	rows = sorted(_worklist_rows(lines), key=lambda r: -r["total_outstanding"])
 	row = (
 		rows[0]
 		if rows
@@ -1204,7 +1218,7 @@ def get_customer_360(customer: str) -> dict:
 			"customer": customer,
 			"customer_name": profile["customer_name"],
 			"customer_group": profile["customer_group"] or "",
-			"currency": frappe.db.get_default("currency"),
+			"currency": _default_company_currency(),
 			"total_outstanding": 0.0,
 			"overdue_amount": 0.0,
 			"oldest_days_overdue": 0,
@@ -1247,6 +1261,8 @@ def get_customer_360(customer: str) -> dict:
 	records = {k: v for k, v in _customer_records(customer).items() if k in readable}
 	return {
 		"row": row,
+		# A customer billed by companies in different currencies has one row per currency.
+		"rows": rows or [row],
 		"invoices": invoices,
 		"drafts": [_serialise(r, draft_lines[r.name]) for r in draft_rows],
 		"activity": _activity(list(records), records=records)[:50],
