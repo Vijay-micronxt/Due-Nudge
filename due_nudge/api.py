@@ -972,9 +972,10 @@ AGING_BUCKETS = (("1-30 days", 1, 30), ("31-60 days", 31, 60), ("61-90 days", 61
 
 
 @frappe.whitelist(methods=["GET"])
-def dashboard_stats() -> dict:
-	"""Headline figures. Overdue amounts are in company currency (base amounts)."""
+def dashboard_stats(company: str | None = None) -> dict:
+	"""Headline figures for one company (the default one if not given), in its currency."""
 	_require_app_user()
+	company = reports._company(company)
 	today = getdate(nowdate())
 	overdue = frappe.db.sql(
 		"""
@@ -982,8 +983,9 @@ def dashboard_stats() -> dict:
 			outstanding_amount * ifnull(nullif(conversion_rate, 0), 1) as base_amount
 		from `tabSales Invoice`
 		where docstatus = 1 and is_return = 0 and outstanding_amount > 0 and due_date < %(today)s
+			and company = %(company)s
 		""",
-		{"today": today},
+		{"today": today, "company": company},
 		as_dict=True,
 	)
 	aging = []
@@ -993,21 +995,20 @@ def dashboard_stats() -> dict:
 		)
 		aging.append({"label": label, "amount": flt(amount, 2)})
 
-	counts = count_drafts()
 	start_of_day = get_datetime(today)
 	sent_today = frappe.db.count(
-		DRAFT_DOCTYPE, {"status": ["in", list(SENT_STATUSES)], "sent_on": [">=", start_of_day]}
+		DRAFT_DOCTYPE, {"status": ["in", list(SENT_STATUSES)], "sent_on": [">=", start_of_day], "company": company}
 	)
 	failed = frappe.get_all(
 		DRAFT_DOCTYPE,
-		filters={"status": FAILED},
+		filters={"status": FAILED, "company": company},
 		fields=["name", "customer_name"],
 		order_by="modified desc",
 		limit=3,
 	)
 	flagged = frappe.get_all(
 		DRAFT_DOCTYPE,
-		filters={"status": PENDING_APPROVAL, "approval_reasons": ["is", "set"]},
+		filters={"status": PENDING_APPROVAL, "approval_reasons": ["is", "set"], "company": company},
 		fields=["name", "customer_name"],
 		order_by="total_outstanding desc",
 		limit=3,
@@ -1017,23 +1018,26 @@ def dashboard_stats() -> dict:
 		select ifnull(sum(pe.base_received_amount), 0)
 		from `tabPayment Entry` pe
 		where pe.docstatus = 1 and pe.payment_type = 'Receive' and pe.party_type = 'Customer'
+			and pe.company = %(company)s
 			and pe.posting_date >= %(since)s
 			and exists (
 				select 1 from `tabCollection Draft` d
-				where d.customer = pe.party and d.status in ('Sent', 'Delivered', 'Read')
+				where d.customer = pe.party and d.company = pe.company
+					and d.status in ('Sent', 'Delivered', 'Read')
 					and d.is_dry_run = 0 and d.sent_on >= %(chased_since)s
 			)
 		""",
-		{"since": add_days(today, -6), "chased_since": add_days(today, -60)},
+		{"since": add_days(today, -6), "chased_since": add_days(today, -60), "company": company},
 	)[0][0]
 	return {
-		"currency": frappe.db.get_default("currency"),
+		"company": company,
+		"currency": reports.company_currency(company),
 		"total_overdue": flt(sum(flt(r.base_amount) for r in overdue), 2),
 		"overdue_customers": len({r.customer for r in overdue}),
 		"aging": aging,
-		"pending_approval": counts.get(PENDING_APPROVAL, 0),
+		"pending_approval": frappe.db.count(DRAFT_DOCTYPE, {"status": PENDING_APPROVAL, "company": company}),
 		"sent_today": sent_today,
-		"failed_today": counts.get(FAILED, 0),
+		"failed_today": frappe.db.count(DRAFT_DOCTYPE, {"status": FAILED, "company": company}),
 		"collected_7d": flt(collected, 2),
 		"trend": [],
 		"attention": [
