@@ -15,7 +15,7 @@ import frappe
 from frappe.utils import add_days, add_to_date, date_diff, flt, getdate, now_datetime, nowdate
 
 from due_nudge import approval, channels, drafts, guards, holds, instalments, reminders, rules
-from due_nudge.constants import CHANNEL_EMAIL, COLLECTIONS_MANAGER
+from due_nudge.constants import CHANNEL_EMAIL, CHANNEL_WHATSAPP, COLLECTIONS_MANAGER
 from due_nudge.settings import get_settings, is_kill_switch_on
 
 
@@ -290,6 +290,7 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 	if open_drafts and all(
 		(*reminders.line_key(line), rule["stage_name"]) in in_open for line, rule in needing
 	):
+		fill_missing_contacts(open_drafts, profile, settings)
 		counts["skipped_duplicate"] += 1
 		entry["result"] = f"Already drafted: {', '.join(open_drafts)}"
 		return
@@ -308,10 +309,12 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 	# The draft's rule names the channel; the customer's contacts and consent decide.
 	choice = channels.choose(rule.get("channel"), aging.customer, profile, settings)
 	if not choice.channel:
-		key = "skipped_do_not_contact" if choice.blocked_by_do_not_contact else "skipped_no_email"
-		counts[key] += 1
-		entry["result"] = f"Skipped: {choice.reason}"
-		return
+		if choice.blocked_by_do_not_contact:
+			counts["skipped_do_not_contact"] += 1
+			entry["result"] = f"Skipped: {choice.reason}"
+			return
+		# No email or number: still make the draft so a person sees it and adds a contact.
+		choice = channels.unreachable(rule, choice.reason)
 
 	savepoint = "due_nudge_customer"
 	frappe.db.savepoint(savepoint)
@@ -341,8 +344,17 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 		return
 
 	counts["drafts_created"] += 1
+	if choice.missing_contact:
+		counts["skipped_no_email"] += 1
+		draft.add_comment(
+			"Info",
+			f"Made without a recipient: {choice.reason}. Add an email or WhatsApp number on this "
+			"reminder, or on the customer's contact, before approving.",
+		)
 	entry.update(
-		result="Draft created",
+		result=f"Draft created, needs a contact: {choice.reason}"
+		if choice.missing_contact
+		else "Draft created",
 		draft=draft.name,
 		stage=rule["stage_name"],
 		rule=rule["name"],
@@ -350,6 +362,50 @@ def _process_customer(aging: CustomerAging, rule_list, settings, run_name, count
 		**({"channel_note": choice.reason} if choice.reason else {}),
 		reminder_lines=len(needing),
 	)
+
+
+def fill_missing_contacts(draft_names, profile, settings) -> None:
+	"""An open draft made without a recipient picks up a contact added since in ERPNext.
+	Recipients a person typed are left alone."""
+	from due_nudge import phones, sending
+
+	for name in draft_names:
+		d = frappe.db.get_value(
+			"Collection Draft",
+			name,
+			[
+				"name",
+				"customer",
+				"channel",
+				"recipients",
+				"whatsapp_number",
+				"recipients_edited",
+				"whatsapp_number_edited",
+			],
+			as_dict=True,
+		)
+		if not d:
+			continue
+		if d.channel == CHANNEL_WHATSAPP:
+			if d.whatsapp_number or d.whatsapp_number_edited:
+				continue
+			number, source = phones.resolve_whatsapp_number(
+				d.customer,
+				profile,
+				settings.default_country_code or "91",
+			)
+			if number:
+				frappe.db.set_value(
+					"Collection Draft",
+					name,
+					{"whatsapp_number": number, "whatsapp_number_source": source},
+					update_modified=False,
+				)
+				frappe.get_doc("Collection Draft", name).add_comment(
+					"Info", f"WhatsApp number added from the customer's contacts: {number}"
+				)
+		elif not d.recipients and not d.recipients_edited:
+			sending.refresh_recipients(frappe.get_doc("Collection Draft", name))
 
 
 # ------------------------------------------------------------------ entry points

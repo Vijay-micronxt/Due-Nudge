@@ -22,6 +22,8 @@ class ChannelChoice:
 	number_source: str | None = None
 	# For the scan's counts: which kind of block stopped the last channel tried.
 	blocked_by_do_not_contact: bool = False
+	# No usable email or number: the draft is made without a recipient (see unreachable).
+	missing_contact: bool = False
 
 
 def whatsapp_possible(customer: str, profile, settings) -> ChannelChoice:
@@ -48,6 +50,17 @@ def email_possible(customer: str, profile, settings) -> ChannelChoice:
 	if not drafts.has_usable_email(customer, profile):
 		return ChannelChoice(None, "No usable email (collections contact or primary contact)")
 	return ChannelChoice(CHANNEL_EMAIL)
+
+
+def unreachable(rule: dict, reason: str) -> ChannelChoice:
+	"""A draft for a customer with no usable email or WhatsApp number.
+
+	The draft still goes to the approval queue, so a person sees the debt and adds a
+	contact; it cannot be approved until it has a recipient (Collection Draft controller).
+	Email when the rule has an email template, else WhatsApp.
+	"""
+	channel = CHANNEL_EMAIL if rule.get("email_template") else CHANNEL_WHATSAPP
+	return ChannelChoice(channel, reason=reason, missing_contact=True)
 
 
 def choose(rule_channel: str | None, customer: str, profile, settings) -> ChannelChoice:

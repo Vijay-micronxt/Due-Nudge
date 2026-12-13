@@ -458,6 +458,40 @@ def _allowed_amounts(d: dict, lines: list[dict]) -> list[float]:
 	return sorted(v for v in values if v > 0)
 
 
+WAITING = (DRAFT, PENDING_APPROVAL)
+NO_EMAIL = "No email address. Add one on this reminder, or on the customer's contact in ERPNext."
+NO_NUMBER = (
+	"No WhatsApp number. Add one on this reminder, or a mobile number on the customer's contact in ERPNext."
+)
+
+
+def _blockers(d: dict) -> list[str]:
+	"""Why a waiting reminder cannot be approved yet. Approving checks the same things."""
+	if d.get("status") not in WAITING:
+		return []
+	if (d.get("channel") or "Email") == "WhatsApp":
+		return [] if d.get("whatsapp_number") else [_(NO_NUMBER)]
+	return [] if split_emails(d.get("recipients") or "") else [_(NO_EMAIL)]
+
+
+def _needing_contact() -> list[str]:
+	"""Waiting reminders with no recipient (made for customers with no email or number)."""
+	waiting = ["status", "in", list(WAITING)]
+	email = frappe.get_list(
+		DRAFT_DOCTYPE,
+		filters=[waiting, ["channel", "!=", "WhatsApp"], ["recipients", "is", "not set"]],
+		pluck="name",
+		limit=0,
+	)
+	whatsapp = frappe.get_list(
+		DRAFT_DOCTYPE,
+		filters=[waiting, ["channel", "=", "WhatsApp"], ["whatsapp_number", "is", "not set"]],
+		pluck="name",
+		limit=0,
+	)
+	return email + whatsapp
+
+
 def _serialise(d: dict, lines: list[dict]) -> dict:
 	currency = d.get("currency")
 	return {
@@ -508,6 +542,7 @@ def _serialise(d: dict, lines: list[dict]) -> dict:
 		"payment_link_note": d.get("payment_link_note"),
 		"allowed_amounts": _allowed_amounts(d, lines),
 		"creation": _iso(d.get("creation")),
+		"blockers": _blockers(d),
 	}
 
 
@@ -557,11 +592,16 @@ def list_drafts(
 	search=None,
 	page=1,
 	page_size=20,
+	needs_contact=0,
 ) -> dict:
+	"""``needs_contact=1``: only waiting reminders with no email or WhatsApp number."""
 	_require_app_user()
 	page = max(1, cint(page))
 	page_size = min(MAX_PAGE_SIZE, max(1, cint(page_size) or 20))
 	filters = _list_filters(status, stage, customer_group, min_amount, max_amount)
+	missing = _needing_contact()
+	if cint(needs_contact):
+		filters.append(["name", "in", missing or ["__none__"]])
 	or_filters = _search_filters(search)
 	total = len(frappe.get_list(DRAFT_DOCTYPE, filters=filters, or_filters=or_filters, pluck="name", limit=0))
 	rows = frappe.get_list(
@@ -579,6 +619,8 @@ def list_drafts(
 		"total": total,
 		"page": page,
 		"page_size": page_size,
+		# Across the whole queue, for the "needs a contact" notice.
+		"needs_contact": len(missing),
 	}
 
 
@@ -730,8 +772,10 @@ def retry_draft(name: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def update_draft(name: str, subject: str, body: str, recipients=None, cc=None) -> dict:
-	"""Edit the wording and recipients of a draft that is not yet approved."""
+def update_draft(
+	name: str, subject: str, body: str, recipients=None, cc=None, whatsapp_number: str | None = None
+) -> dict:
+	"""Edit the wording and recipients (or WhatsApp number) of a draft that is not yet approved."""
 	_require_app_user()
 	doc = frappe.get_doc(DRAFT_DOCTYPE, name)
 	if doc.status not in (DRAFT, PENDING_APPROVAL):
@@ -744,6 +788,8 @@ def update_draft(name: str, subject: str, body: str, recipients=None, cc=None) -
 		doc.recipients = ", ".join(recipients)
 	if cc is not None:
 		doc.cc = ", ".join(cc)
+	if whatsapp_number is not None and doc.channel == "WhatsApp":
+		doc.whatsapp_number = whatsapp_number.strip() or None
 	doc.save()
 	return draft_view(name)
 
@@ -961,7 +1007,7 @@ RUN_SKIPS = (
 	("skipped_duplicate", "Already reminded at this step"),
 	("skipped_below_minimum", "Below the minimum amount"),
 	("skipped_disabled", "Customer disabled"),
-	("skipped_no_email", "No email or WhatsApp number"),
+	("skipped_no_email", "No email or WhatsApp number (reminder made, needs a contact)"),
 )
 
 
