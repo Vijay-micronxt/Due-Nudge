@@ -42,12 +42,12 @@ Consequences:
 | Contacts: email and WhatsApp number | `drafts.resolve_recipients`, `drafts.has_usable_email`, `phones.resolve_whatsapp_number`, `phones.customers_for_number` | Customer, Contact, Dynamic Link |
 | Customer group, name, rename | `aging`, `rules.group_lineage`, `customer_events` | Customer, Customer Group |
 | Payment links | `payments.py`, `gateways/` | Payment Request, Payment Gateway Account; `gateways.record_payment` creates a Payment Entry |
-| Statement PDF | `statement.py` | Sales Invoice lines |
 | Email replies | `replies.on_communication` | Communication (Frappe, not ERPNext) |
 | Desk links in the web app | `src/lib/desk.ts` (frontend) | ERPNext URLs |
 
 Everything else (rules, drafts, approval workflow, sending, WhatsApp, AI, promises,
-disputes, audit, settings) is Due Nudge's own DocTypes and does not depend on the ERP.
+disputes, audit, settings, and the statement PDF, which is built from the reminder's own
+invoice lines) is Due Nudge's own DocTypes and does not depend on the ERP.
 
 ## 3. Options considered
 
@@ -195,10 +195,9 @@ Each is one new connector plus mapping tests. Nothing else changes.
 | `sending.pre_send_check`, `payments.invoice_amount_now` | call `connector.live_outstanding` |
 | `settlement` | triggered by AR Payment Event (from sync or webhook), not by ERPNext doc_events, on hosted sites |
 | `drafts.resolve_recipients`, `phones` | read AR Contact |
-| `statement.py` | build from AR Invoice (no item lines unless the connector provides them) |
 | `customer_events` | ERP customer merges arrive as sync events |
 | `api.py` | invoice links from `connector.invoice_url`; add onboarding and connection endpoints |
-| Rules, drafts, approval, sending, WhatsApp, AI, promises, disputes | no change |
+| Rules, drafts, approval, sending, WhatsApp, AI, promises, disputes, statement PDF | no change |
 
 ## 5. Onboarding flow
 
