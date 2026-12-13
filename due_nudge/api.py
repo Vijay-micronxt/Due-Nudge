@@ -567,37 +567,48 @@ def reset_draft_to_template(name: str) -> dict:
 # ------------------------------------------------------------------ rules and dashboard
 
 
+RULE_VIEW_FIELDS = [
+	"name",
+	"stage_name",
+	"applies_to_group",
+	"days_offset",
+	"channel",
+	"email_template",
+	"whatsapp_template",
+	"attach_statement",
+	"remind_again_after_part_payment",
+	"approval_mode",
+	"amount_threshold",
+	"priority",
+	"enabled",
+]
+
+
+def _rule_view(r) -> dict:
+	return {
+		"name": r.name,
+		"stage_name": r.stage_name,
+		"customer_group": r.applies_to_group or None,
+		"days_offset": cint(r.days_offset),
+		"channel": r.channel,
+		"email_template": r.email_template or None,
+		"whatsapp_template": r.whatsapp_template or None,
+		"attach_statement": bool(r.attach_statement),
+		"remind_again_after_part_payment": bool(r.remind_again_after_part_payment),
+		"approval_mode": r.approval_mode or None,
+		"amount_threshold": flt(r.amount_threshold) or None,
+		"priority": cint(r.priority),
+		"enabled": bool(r.enabled),
+	}
+
+
 @frappe.whitelist(methods=["GET"])
 def list_rules() -> list[dict]:
 	_require_app_user()
 	return [
-		{
-			"name": r.name,
-			"stage_name": r.stage_name,
-			"customer_group": r.applies_to_group,
-			"days_offset": cint(r.days_offset),
-			"channel": r.channel,
-			"email_template": r.email_template,
-			"approval_mode": r.approval_mode or None,
-			"amount_threshold": flt(r.amount_threshold) or None,
-			"priority": cint(r.priority),
-			"enabled": bool(r.enabled),
-		}
+		_rule_view(r)
 		for r in frappe.get_all(
-			"Collection Rule",
-			fields=[
-				"name",
-				"stage_name",
-				"applies_to_group",
-				"days_offset",
-				"channel",
-				"email_template",
-				"approval_mode",
-				"amount_threshold",
-				"priority",
-				"enabled",
-			],
-			order_by="days_offset asc, priority asc",
+			"Collection Rule", fields=RULE_VIEW_FIELDS, order_by="days_offset asc, priority asc"
 		)
 	]
 
@@ -1269,3 +1280,273 @@ def get_customer_360(customer: str) -> dict:
 		"profile": profile,
 		"companies": sorted({ln["company"] for ln in lines}),
 	}
+
+
+# ------------------------------------------------------------------ rules: editing
+
+RULE_EDITABLE = {
+	"stage_name": "stage_name",
+	"customer_group": "applies_to_group",
+	"days_offset": "days_offset",
+	"channel": "channel",
+	"email_template": "email_template",
+	"whatsapp_template": "whatsapp_template",
+	"attach_statement": "attach_statement",
+	"remind_again_after_part_payment": "remind_again_after_part_payment",
+	"approval_mode": "approval_mode",
+	"amount_threshold": "amount_threshold",
+	"priority": "priority",
+	"enabled": "enabled",
+}
+RULE_CHECKS = ("attach_statement", "remind_again_after_part_payment", "enabled")
+
+
+def _parse(value) -> dict:
+	value = frappe.parse_json(value) if isinstance(value, str) else value
+	if not isinstance(value, dict):
+		frappe.throw(_("Expected an object."))
+	return value
+
+
+def _rule_doc(values: dict):
+	"""A Collection Rule with the given values: the saved rule when it has a name, else a new one.
+	WhatsApp variable mapping is kept as it is (edited in the desk)."""
+	name = values.get("name")
+	doc = frappe.get_doc("Collection Rule", name) if name else frappe.new_doc("Collection Rule")
+	for key, field in RULE_EDITABLE.items():
+		if key not in values:
+			continue
+		value = values[key]
+		if key in RULE_CHECKS:
+			value = 1 if value else 0
+		elif key in ("days_offset", "priority"):
+			value = cint(value)
+		elif key == "amount_threshold":
+			value = flt(value)
+		elif value == "":
+			value = None
+		doc.set(field, value)
+	return doc
+
+
+@frappe.whitelist(methods=["GET"])
+def rule_options() -> dict:
+	"""Choices for the rule editor."""
+	_require_app_user()
+	return {
+		"customer_groups": frappe.get_all("Customer Group", pluck="name", order_by="lft asc"),
+		"email_templates": frappe.get_all("Email Template", pluck="name", order_by="name asc"),
+		"whatsapp_templates": frappe.get_all(
+			"Collection WhatsApp Template",
+			filters={"status": "APPROVED"},
+			pluck="name",
+			order_by="name asc",
+		),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_rule(rule) -> dict:
+	"""Create or update a rule with the user's own permissions (Collections Manager),
+	so the rule's own checks run as in the desk."""
+	_require_manager()
+	doc = _rule_doc(_parse(rule))
+	doc.save() if not doc.is_new() else doc.insert()
+	return _rule_view(frappe.get_doc("Collection Rule", doc.name))
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_rule(name: str) -> dict:
+	"""Delete a rule no reminder uses yet. Rules with reminders are switched off instead."""
+	_require_manager()
+	if frappe.db.exists(DRAFT_DOCTYPE, {"rule": name}):
+		frappe.throw(
+			_(
+				"Reminders were already made with rule {0}, so it is kept for the record. Switch it off instead."
+			).format(name)
+		)
+	frappe.delete_doc("Collection Rule", name)
+	return {"deleted": name}
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_rule_matches(rule) -> dict:
+	"""Which open instalments this rule would pick today if saved, with every other enabled
+	rule as it is. Reminders already sent for a step are not taken off here."""
+	from due_nudge import aging, rules
+
+	_require_app_user()
+	values = _parse(rule)
+	candidate = _rule_doc(values)
+	key = candidate.name or "__preview__"
+	others = [r for r in rules.get_enabled_rules() if r.name != candidate.name]
+	mine = frappe._dict({field: candidate.get(field) for field in rules.RULE_FIELDS})
+	mine.name = key
+	mine.applies_to_group = candidate.applies_to_group or None
+	rule_list = [*others, mine]
+	today = getdate(nowdate())
+	lines = aging.fetch_open_lines(today, rules.max_lookahead_days(rule_list))
+	customers, invoices, amounts = set(), set(), {}
+	for group in aging.group_by_customer(lines, today):
+		rule_set = rules.rule_set_for(rule_list, rules.group_lineage(group.customer_group))
+		if not any(r.name == key for r in rule_set):
+			continue
+		for inv in group.invoices:
+			picked = rules.pick_rule(rule_set, inv["days_overdue"], group.total_outstanding)
+			if picked and picked.name == key:
+				customers.add(group.customer_name)
+				invoices.add(inv["sales_invoice"])
+				amounts[group.currency] = amounts.get(group.currency, 0) + flt(inv["outstanding_amount"])
+	ordered = sorted(amounts.items(), key=lambda kv: -kv[1])
+	return {
+		"customers": len(customers),
+		"invoices": len(invoices),
+		"amount": flt(ordered[0][1], 2) if ordered else 0,
+		"currency": ordered[0][0] if ordered else None,
+		"amounts": [{"currency": c, "amount": flt(a, 2)} for c, a in ordered],
+		"sample": sorted(customers)[:5],
+	}
+
+
+# ------------------------------------------------------------------ email templates
+
+
+def _template_users() -> dict[str, list[str]]:
+	"""Email Template -> what in Due Nudge uses it."""
+	used: dict[str, list[str]] = {}
+	for r in frappe.get_all("Collection Rule", fields=["email_template", "stage_name"]):
+		if r.email_template:
+			used.setdefault(r.email_template, []).append(_("Rule: {0}").format(r.stage_name))
+	settings = frappe.get_cached_doc("Collection Settings")
+	if settings.get("thank_you_email_template"):
+		used.setdefault(settings.thank_you_email_template, []).append(_("Thank-you email"))
+	return used
+
+
+def _template_view(doc, used: dict[str, list[str]]) -> dict:
+	from due_nudge import drafts
+
+	try:
+		variables = sorted(
+			set(drafts.template_variables(doc.subject or ""))
+			| set(drafts.template_variables(doc.response_ or ""))
+		)
+	except Exception:
+		variables = []
+	return {
+		"name": doc.name,
+		"subject": doc.subject or "",
+		"body": doc.response_ or "",
+		"use_html": bool(doc.use_html),
+		"variables_used": variables,
+		"used_by": used.get(doc.name, []),
+		"can_edit": bool(frappe.has_permission("Email Template", "write", doc=doc if doc.name else None)),
+	}
+
+
+@frappe.whitelist(methods=["GET"])
+def list_templates(all=0) -> dict:
+	"""Email Templates Due Nudge uses (or every one with all=1), and the variables a template may use."""
+	from due_nudge import drafts
+
+	_require_app_user()
+	used = _template_users()
+	names = frappe.get_all("Email Template", pluck="name", order_by="name asc")
+	if not cint(all):
+		names = [n for n in names if n in used]
+	return {
+		"templates": [_template_view(frappe.get_doc("Email Template", n), used) for n in names],
+		"allowed_variables": sorted(drafts.CONTEXT_KEYS),
+		"can_create": bool(frappe.has_permission("Email Template", "create")),
+	}
+
+
+def _template_doc(values: dict):
+	name = (values.get("name") or "").strip()
+	if not name:
+		frappe.throw(_("Give the template a name."))
+	if frappe.db.exists("Email Template", name) and not values.get("is_new"):
+		doc = frappe.get_doc("Email Template", name)
+	else:
+		doc = frappe.new_doc("Email Template")
+		doc.name = name
+	doc.subject = values.get("subject") or ""
+	doc.use_html = 1 if values.get("use_html", doc.use_html if not doc.is_new() else 1) else 0
+	if doc.use_html:
+		doc.response_html = values.get("body") or ""
+	else:
+		doc.response = values.get("body") or ""
+	return doc
+
+
+@frappe.whitelist(methods=["POST"])
+def validate_template(template) -> dict:
+	"""Check variables and render with sample data, without saving."""
+	from due_nudge import drafts
+
+	_require_app_user()
+	doc = _template_doc(_parse(template))
+	errors: list[str] = []
+	try:
+		drafts.check_template_source(doc.name, doc.subject, doc.response_)
+	except frappe.ValidationError as e:
+		errors.append(_error_text(e))
+	frappe.clear_messages()
+	try:
+		variables = sorted(
+			set(drafts.template_variables(doc.subject or ""))
+			| set(drafts.template_variables(doc.response_ or ""))
+		)
+	except Exception:
+		variables = []
+	return {"valid": not errors, "errors": errors, "variables": variables}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_template(template) -> dict:
+	"""Save with the user's own ERPNext permissions on Email Template (System Manager by
+	default). The Due Nudge checks run first, so a template that would fail at send time is
+	never saved."""
+	from due_nudge import drafts
+
+	_require_app_user()
+	values = _parse(template)
+	doc = _template_doc(values)
+	drafts.check_template_source(doc.name, doc.subject, doc.response_)
+	if doc.is_new():
+		doc.insert()
+	else:
+		doc.save()
+	return _template_view(frappe.get_doc("Email Template", doc.name), _template_users())
+
+
+@frappe.whitelist(methods=["POST"])
+def preview_template(template, customer: str | None = None, stage: str | None = None) -> dict:
+	"""Subject and body as a customer would get them, from ERPNext data for that customer's
+	open invoices (or made-up sample data when none is given or nothing is open)."""
+	from due_nudge import aging, drafts, instalments
+
+	_require_app_user()
+	values = _parse(template)
+	doc = (
+		_template_doc(values)
+		if values.get("subject") is not None
+		else frappe.get_doc("Email Template", values.get("name"))
+	)
+	group = None
+	contact_name = "Sample"
+	if customer:
+		lines = instalments.open_lines({"customer": customer})
+		groups = aging.group_by_customer(lines, getdate(nowdate()))
+		group = max(groups, key=lambda g: g.total_outstanding) if groups else None
+		contact_name = drafts.resolve_recipients(customer)[2] or contact_name
+	group = group or drafts.sample_aging()
+	stage = stage or _("Sample stage")
+	drafts.check_template_source(doc.name, doc.subject, doc.response_)
+	subject = drafts.render_strict(
+		doc.subject, drafts.build_context(group, stage, contact_name, html=False, pay_links=False), doc.name
+	)
+	body = drafts.render_strict(
+		doc.response_, drafts.build_context(group, stage, contact_name, html=True, pay_links=False), doc.name
+	)
+	return {"subject": subject.strip(), "body": body, "sample": group.customer_name}

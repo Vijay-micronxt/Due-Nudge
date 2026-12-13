@@ -239,27 +239,37 @@ class TemplateVariableError(frappe.ValidationError):
 	pass
 
 
-def unknown_template_variables(template_name: str) -> list[str]:
-	"""Variables used by an Email Template that Due Nudge does not provide.
+def template_variables(source: str) -> list[str]:
+	"""Names a template text uses (excluding Jinja's own globals). Raises TemplateSyntaxError."""
+	from jinja2 import meta
 
-	Frappe renders an unknown variable as literal ``{{ name }}`` text, which would
-	reach the customer; such templates are rejected instead.
-	"""
-	from jinja2 import TemplateSyntaxError, meta
-
-	template = frappe.get_doc("Email Template", template_name)
 	jenv = frappe.get_jenv()
-	allowed = CONTEXT_KEYS | set(jenv.globals)
+	return sorted(meta.find_undeclared_variables(jenv.parse(source or "")) - set(jenv.globals))
+
+
+def _unknown_variables(template_name: str, subject: str, body: str) -> list[str]:
+	from jinja2 import TemplateSyntaxError
+
 	unknown: set[str] = set()
-	for source in (template.subject or "", template.response_ or ""):
+	for source in (subject or "", body or ""):
 		try:
-			unknown |= meta.find_undeclared_variables(jenv.parse(source)) - allowed
+			unknown |= set(template_variables(source)) - CONTEXT_KEYS
 		except TemplateSyntaxError as e:
 			frappe.throw(
 				frappe._("Email Template {0} has a syntax error: {1}").format(template_name, e),
 				TemplateVariableError,
 			)
 	return sorted(unknown)
+
+
+def unknown_template_variables(template_name: str) -> list[str]:
+	"""Variables used by an Email Template that Due Nudge does not provide.
+
+	Frappe renders an unknown variable as literal ``{{ name }}`` text, which would
+	reach the customer; such templates are rejected instead.
+	"""
+	template = frappe.get_doc("Email Template", template_name)
+	return _unknown_variables(template_name, template.subject, template.response_)
 
 
 def render_strict(source: str, context: dict, template_name: str = "") -> str:
@@ -314,8 +324,10 @@ def sample_aging() -> CustomerAging:
 	)
 
 
-def validate_template(template_name: str) -> None:
-	unknown = unknown_template_variables(template_name)
+def check_template_source(template_name: str, subject: str, body: str) -> None:
+	"""Unknown variables or a failed trial render (sample data) are errors. Works on text
+	not yet saved, so the web app can check before saving."""
+	unknown = _unknown_variables(template_name, subject, body)
 	if unknown:
 		frappe.throw(
 			frappe._("Email Template {0} uses unknown variables: {1}. Allowed: {2}").format(
@@ -324,12 +336,14 @@ def validate_template(template_name: str) -> None:
 			TemplateVariableError,
 		)
 	# A trial render with sample data catches wrong fields inside loops and conditions.
-	template = frappe.get_doc("Email Template", template_name)
 	aging = sample_aging()
-	render_strict(template.subject, build_context(aging, "Sample stage", "Sample", html=False), template_name)
-	render_strict(
-		template.response_, build_context(aging, "Sample stage", "Sample", html=True), template_name
-	)
+	render_strict(subject, build_context(aging, "Sample stage", "Sample", html=False), template_name)
+	render_strict(body, build_context(aging, "Sample stage", "Sample", html=True), template_name)
+
+
+def validate_template(template_name: str) -> None:
+	template = frappe.get_doc("Email Template", template_name)
+	check_template_source(template_name, template.subject, template.response_)
 
 
 def render_email(

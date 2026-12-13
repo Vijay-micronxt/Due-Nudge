@@ -6,6 +6,7 @@ import frappe
 
 from due_nudge import api
 from due_nudge.aging import run_scan
+from due_nudge.constants import DEFAULT_EMAIL_TEMPLATE
 from due_nudge.tests.utils import (
 	DueNudgeTestCase,
 	drafts_for,
@@ -161,3 +162,101 @@ class TestCustomers(ScreensCase):
 		[row] = api.get_worklist(search=customer)
 		company = frappe.db.get_value("Sales Invoice", {"customer": customer}, "company")
 		self.assertEqual(row["currency"], frappe.db.get_value("Company", company, "default_currency"))
+
+
+class TestRulesAndTemplates(ScreensCase):
+	def test_managers_save_rules_with_the_rule_checks(self):
+		frappe.set_user(EXEC)
+		with self.assertRaises(frappe.PermissionError):
+			api.save_rule({"stage_name": "Web step", "days_offset": 21, "channel": "Email"})
+		frappe.set_user(MANAGER)
+		with self.assertRaises(frappe.ValidationError):  # email rules need a template
+			api.save_rule({"stage_name": "Web step", "days_offset": 21, "channel": "Email", "priority": 77})
+		saved = api.save_rule(
+			{
+				"stage_name": "Web step",
+				"days_offset": 21,
+				"channel": "Email",
+				"email_template": DEFAULT_EMAIL_TEMPLATE,
+				"priority": 77,
+				"enabled": True,
+			}
+		)
+		self.assertEqual(saved["days_offset"], 21)
+		updated = api.save_rule({**saved, "days_offset": 22})
+		self.assertEqual(updated["name"], saved["name"])
+		self.assertEqual(updated["days_offset"], 22)
+		self.assertEqual(api.delete_rule(saved["name"]), {"deleted": saved["name"]})
+
+	def test_rules_with_reminders_are_kept(self):
+		rule = make_rule("Overdue", 7)
+		customer = make_customer()
+		make_invoice(customer, amount=1000, days_overdue=10)
+		run_scan()
+		frappe.set_user(MANAGER)
+		with self.assertRaises(frappe.ValidationError):
+			api.delete_rule(rule)
+
+	def test_preview_counts_what_the_rule_would_pick(self):
+		make_rule("Overdue", 7)
+		customer = make_customer()
+		make_invoice(customer, amount=1000, days_overdue=40)
+		frappe.set_user(EXEC)
+		preview = api.preview_rule_matches(
+			{
+				"stage_name": "Late",
+				"days_offset": 30,
+				"channel": "Email",
+				"email_template": DEFAULT_EMAIL_TEMPLATE,
+				"priority": 3,
+				"enabled": 1,
+			}
+		)
+		self.assertGreaterEqual(preview["invoices"], 1)
+		# A step later than every open invoice picks nothing.
+		none = api.preview_rule_matches(
+			{
+				"stage_name": "Never",
+				"days_offset": 3000,
+				"channel": "Email",
+				"email_template": DEFAULT_EMAIL_TEMPLATE,
+			}
+		)
+		self.assertEqual(none["invoices"], 0)
+
+	def test_template_check_preview_and_save_permissions(self):
+		make_rule("Overdue", 7)
+		customer = make_customer()
+		make_invoice(customer, amount=1234, days_overdue=10)
+		frappe.set_user(EXEC)
+		listed = api.list_templates()
+		self.assertIn(DEFAULT_EMAIL_TEMPLATE, [t["name"] for t in listed["templates"]])
+		self.assertIn("customer_name", listed["allowed_variables"])
+
+		bad = api.validate_template({"name": "_DN Web Tpl", "subject": "Hi {{ nobody }}", "body": "x"})
+		self.assertFalse(bad["valid"])
+		self.assertIn("nobody", bad["errors"][0])
+		good = api.validate_template(
+			{"name": "_DN Web Tpl", "subject": "Dear {{ customer_name }}", "body": "{{ invoice_table }}"}
+		)
+		self.assertTrue(good["valid"], good)
+
+		preview = api.preview_template(
+			{
+				"name": "_DN Web Tpl",
+				"subject": "Dear {{ customer_name }}",
+				"body": "{{ total_outstanding_formatted }}",
+			},
+			customer=customer,
+		)
+		self.assertIn("1,234", preview["body"])
+		self.assertNotIn("{{", preview["subject"])
+
+		# Executives (and Collections Managers) cannot write Email Templates in ERPNext.
+		with self.assertRaises(frappe.PermissionError):
+			api.save_template({"name": "_DN Web Tpl", "subject": "Dear {{ customer_name }}", "body": "x"})
+		frappe.set_user("Administrator")
+		with self.assertRaises(frappe.ValidationError):  # checked before saving
+			api.save_template({"name": "_DN Web Tpl", "subject": "{{ nope }}", "body": "x"})
+		saved = api.save_template({"name": "_DN Web Tpl", "subject": "Dear {{ customer_name }}", "body": "x"})
+		self.assertEqual(saved["name"], "_DN Web Tpl")
