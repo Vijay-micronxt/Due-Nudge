@@ -30,14 +30,14 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `update_draft(name, subject, body, recipients, cc, whatsapp_number)` | POST | app users | edit before approval; marks the draft as edited by hand; `whatsapp_number` for WhatsApp reminders |
 | `reset_draft_to_template(name)` | POST | app users | wording back to the rule's email template for the draft's own lines |
 | `list_rules` | GET | app users | reminder steps |
-| `dashboard_stats` | GET | app users | overdue totals and aging in company currency, queue counts, recent collections |
+| `dashboard_stats(company)` | GET | app users | for one company (default company if none): overdue total and aging in its currency, queue counts, recent collections |
 | `list_runs(limit)` | GET | app users | recent scans with counts and skip reasons |
 | `get_run(name)` | GET | app users | one scan with its errors and per-customer log |
 | `run_scan_now` | POST | managers | queue a scan now (same checks as the daily scan) |
 | `list_activity(search, target_type)` | GET | app users | the newest 200 comments and changes on Due Nudge records the user may read |
 | `get_worklist(search, customer_group, sort, overdue_only, owner, rating, stage)` | GET | app users | one row per customer and currency: totals, aging, last reminder, approval mode, payer rating with reasons, next action, promise and dispute status, account manager; filters `owner` (account manager), `rating` (A, B, C, D, New), `stage` (last step sent) |
 | `report_companies` | GET | app users | companies to report on, default first, with currency |
-| `report_dashboard(company, include_dry_run)` | GET | app users | this week and this month (collected, recovered after a reminder, promised, disputed), stuck customers, open promises and disputes, 12-month DSO, top 10 overdue |
+| `report_dashboard(company, include_dry_run)` | GET | app users | this week and this month (collected, recovered after a reminder, promised, disputed), stuck customers, open promises and disputes, 12-month DSO, top 10 overdue, 12 weeks of money in (after a reminder / other) and reminders sent by channel, overdue by payer rating |
 | `report_effectiveness(company, from_date, to_date, window, include_dry_run)` | GET | app users | reminders sent in the period, money collected within `window` (7, 14 or 30) days, reply rate, days to pay; totals and by step, channel, template and wording; see `docs/REPORTS.md` |
 | `report_promises(company, days)` | GET | app users | open promises, those closed in the last `days`, summary and kept-rate per customer |
 | `statement_of_account(customer, company)` | GET | app users | printable HTML statement of the customer's open invoices |

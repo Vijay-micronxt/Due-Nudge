@@ -418,9 +418,9 @@ def dso_trend(company: str, months: int = 12) -> list[dict]:
 # ------------------------------------------------------------------ owner dashboard
 
 
-def _recovered(company: str, start: date, end: date, include_dry_run) -> dict:
-	"""Payments in the period, and the part on invoices that had been reminded before."""
-	rows = frappe.db.sql(
+def _payment_rows(company: str, start: date, end: date) -> list:
+	"""Payments (company currency) against Sales Invoices posted from start to end."""
+	return frappe.db.sql(
 		"""
 		select against_voucher_no as invoice, posting_date, -amount as amount
 		from `tabPayment Ledger Entry`
@@ -431,32 +431,118 @@ def _recovered(company: str, start: date, end: date, include_dry_run) -> dict:
 		{"company": company, "vouchers": PAYMENT_VOUCHERS, "start": start, "end": end},
 		as_dict=True,
 	)
-	invoices = sorted({r.invoice for r in rows})
-	first_reminded = {}
-	if invoices:
-		first_reminded = dict(
-			frappe.db.sql(
-				f"""
-				select l.sales_invoice, min(date(d.sent_on))
-				from `tabCollection Draft Invoice` l
-				join `tabCollection Draft` d on d.name = l.parent
-				where l.parenttype = 'Collection Draft' and l.sales_invoice in %(invoices)s
-					and d.status in %(sent)s {_sent_filter(include_dry_run)}
-				group by l.sales_invoice
-				""",
-				{"invoices": invoices, "sent": list(SENT_STATUSES)},
-			)
+
+
+def _first_reminded(invoices, include_dry_run) -> dict:
+	"""Sales Invoice -> date of the first reminder sent for it."""
+	invoices = sorted(set(invoices))
+	if not invoices:
+		return {}
+	return {
+		inv: getdate(day)
+		for inv, day in frappe.db.sql(
+			f"""
+			select l.sales_invoice, min(date(d.sent_on))
+			from `tabCollection Draft Invoice` l
+			join `tabCollection Draft` d on d.name = l.parent
+			where l.parenttype = 'Collection Draft' and l.sales_invoice in %(invoices)s
+				and d.status in %(sent)s {_sent_filter(include_dry_run)}
+			group by l.sales_invoice
+			""",
+			{"invoices": invoices, "sent": list(SENT_STATUSES)},
 		)
-	recovered = [
-		r
-		for r in rows
-		if first_reminded.get(r.invoice) and getdate(first_reminded[r.invoice]) <= getdate(r.posting_date)
-	]
+	}
+
+
+def _after_reminder(row, first_reminded: dict) -> bool:
+	reminded = first_reminded.get(row.invoice)
+	return bool(reminded) and reminded <= getdate(row.posting_date)
+
+
+def _recovered(company: str, start: date, end: date, include_dry_run) -> dict:
+	"""Payments in the period, and the part on invoices that had been reminded before."""
+	rows = _payment_rows(company, start, end)
+	first = _first_reminded([r.invoice for r in rows], include_dry_run)
+	recovered = [r for r in rows if _after_reminder(r, first)]
 	return {
 		"collected": flt(sum(flt(r.amount) for r in rows), 2),
 		"recovered": flt(sum(flt(r.amount) for r in recovered), 2),
 		"recovered_invoices": len({r.invoice for r in recovered}),
 	}
+
+
+TREND_WEEKS = 12
+CHANNELS = ("Email", "WhatsApp")
+
+
+def _week_starts(today: date, weeks: int = TREND_WEEKS) -> list[date]:
+	"""Mondays of the last `weeks` weeks, oldest first; the last is this week."""
+	this_week = add_days(today, -today.weekday())
+	return [getdate(add_days(this_week, -7 * i)) for i in range(weeks - 1, -1, -1)]
+
+
+def _week_of(day, starts: list[date]) -> date | None:
+	day = getdate(day)
+	monday = getdate(add_days(day, -day.weekday()))
+	return monday if starts[0] <= monday <= starts[-1] else None
+
+
+def collections_trend(company: str, include_dry_run=0, today: date | None = None) -> list[dict]:
+	"""Money collected per week, split into after a reminder and other payments."""
+	today = getdate(today or nowdate())
+	starts = _week_starts(today)
+	rows = _payment_rows(company, starts[0], today)
+	first = _first_reminded([r.invoice for r in rows], include_dry_run)
+	weeks = {w: {"after_reminder": 0.0, "other": 0.0} for w in starts}
+	for r in rows:
+		week = _week_of(r.posting_date, starts)
+		if week is None:
+			continue
+		key = "after_reminder" if _after_reminder(r, first) else "other"
+		weeks[week][key] += flt(r.amount)
+	return [
+		{
+			"week_start": str(w),
+			"after_reminder": flt(v["after_reminder"], 2),
+			"other": flt(v["other"], 2),
+		}
+		for w, v in weeks.items()
+	]
+
+
+def reminders_trend(company: str, include_dry_run=0, today: date | None = None) -> list[dict]:
+	"""Reminders sent per week, by channel."""
+	today = getdate(today or nowdate())
+	starts = _week_starts(today)
+	rows = frappe.db.sql(
+		f"""
+		select date(d.sent_on) as day, d.channel
+		from `tabCollection Draft` d
+		where d.company = %(company)s and d.status in %(sent)s and d.sent_on >= %(start)s
+			{_sent_filter(include_dry_run)}
+		""",
+		{"company": company, "sent": list(SENT_STATUSES), "start": starts[0]},
+		as_dict=True,
+	)
+	weeks = {w: dict.fromkeys(CHANNELS, 0) for w in starts}
+	for r in rows:
+		week = _week_of(r.day, starts)
+		if week is not None:
+			channel = r.channel if r.channel in CHANNELS else "Email"
+			weeks[week][channel] += 1
+	return [{"week_start": str(w), "email": v["Email"], "whatsapp": v["WhatsApp"]} for w, v in weeks.items()]
+
+
+def rating_mix(rows: list[dict]) -> list[dict]:
+	"""Overdue amount and customers by payer rating, A to D then New."""
+	out = {r: {"rating": r, "label": RATING_TEXT[r], "customers": 0, "overdue_amount": 0.0} for r in RATING_TEXT}
+	for row in rows:
+		bucket = out.get(row.get("rating") or "New", out["New"])
+		bucket["customers"] += 1
+		bucket["overdue_amount"] += flt(row.get("overdue_amount"))
+	for bucket in out.values():
+		bucket["overdue_amount"] = flt(bucket["overdue_amount"], 2)
+	return list(out.values())
 
 
 def _period(company: str, start: date, end: date, include_dry_run) -> dict:
@@ -580,6 +666,9 @@ def owner_dashboard(company=None, include_dry_run=0) -> dict:
 		},
 		"stuck": stuck[:10],
 		"dso": dso_trend(company),
+		"collections_trend": collections_trend(company, include_dry_run, today),
+		"reminders_trend": reminders_trend(company, include_dry_run, today),
+		"rating_mix": rating_mix(rows),
 		"top_overdue": [
 			{
 				"customer": r["customer"],

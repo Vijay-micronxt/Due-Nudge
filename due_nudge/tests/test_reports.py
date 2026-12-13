@@ -243,9 +243,90 @@ class TestDashboard(DueNudgeTestCase):
 
 	def test_owner_dashboard_shape(self):
 		data = api.report_dashboard(get_company())
-		for key in ("week", "month", "now", "dso", "top_overdue", "stuck"):
+		for key in (
+			"week",
+			"month",
+			"now",
+			"dso",
+			"top_overdue",
+			"stuck",
+			"collections_trend",
+			"reminders_trend",
+			"rating_mix",
+		):
 			self.assertIn(key, data)
 		self.assertLessEqual(len(data["top_overdue"]), 10)
+		self.assertEqual(len(data["collections_trend"]), reports.TREND_WEEKS)
+		self.assertEqual(len(data["reminders_trend"]), reports.TREND_WEEKS)
+		self.assertEqual([r["rating"] for r in data["rating_mix"]], ["A", "B", "C", "D", "New"])
+		# Every overdue customer lands in exactly one rating.
+		self.assertEqual(sum(r["customers"] for r in data["rating_mix"]), data["now"]["overdue_customers"])
+		self.assertAlmostEqual(
+			sum(r["overdue_amount"] for r in data["rating_mix"]), data["now"]["overdue_amount"], places=1
+		)
+
+	def test_weekly_trends(self):
+		make_rule("Overdue", 7)
+		company = get_company()
+		weeks = reports._week_starts(getdate(nowdate()))
+		self.assertEqual(weeks[-1].weekday(), 0)
+		self.assertEqual((weeks[-1] - weeks[0]).days, 7 * (reports.TREND_WEEKS - 1))
+
+		def totals():
+			pay = reports.collections_trend(company)
+			sent = reports.reminders_trend(company)
+			return (
+				pay[-1]["after_reminder"],
+				pay[-1]["other"],
+				sum(w["email"] + w["whatsapp"] for w in sent),
+			)
+
+		def sent_with_dry_run():
+			return sum(w["email"] + w["whatsapp"] for w in reports.reminders_trend(company, include_dry_run=1))
+
+		before = totals()
+		dry_before = sent_with_dry_run()
+		customer = make_customer()
+		chased = make_invoice(customer, amount=900, days_overdue=20)
+		run_scan()
+		[d] = drafts_for(customer)
+		mark_sent(d.name, 2)
+		pay_invoice(chased.name)
+		pay_invoice(make_invoice(make_customer(), amount=250, days_overdue=-5).name)
+		after = totals()
+		self.assertAlmostEqual(after[0] - before[0], 900, places=2)
+		self.assertAlmostEqual(after[1] - before[1], 250, places=2)
+		self.assertEqual(after[2] - before[2], 1)
+		# A dry-run send is left out unless asked for.
+		mark_sent(d.name, 2, dry_run=1)
+		self.assertEqual(totals()[2], before[2])
+		self.assertEqual(sent_with_dry_run(), dry_before + 1)
+
+	def test_rating_mix(self):
+		mix = reports.rating_mix(
+			[
+				{"rating": "A", "overdue_amount": 100},
+				{"rating": "D", "overdue_amount": 50.5},
+				{"rating": "D", "overdue_amount": 49.5},
+				{"rating": None, "overdue_amount": 10},
+			]
+		)
+		by = {r["rating"]: r for r in mix}
+		self.assertEqual((by["A"]["customers"], by["A"]["overdue_amount"]), (1, 100))
+		self.assertEqual((by["D"]["customers"], by["D"]["overdue_amount"]), (2, 100))
+		self.assertEqual(by["New"]["customers"], 1)
+		self.assertEqual(by["B"]["customers"], 0)
+
+	def test_dashboard_stats_are_per_company(self):
+		company = get_company()
+		stats = api.dashboard_stats(company)
+		self.assertEqual(stats["company"], company)
+		self.assertEqual(stats["currency"], reports.company_currency(company))
+		before = stats["total_overdue"]
+		make_invoice(make_customer(), amount=555, days_overdue=12)
+		self.assertAlmostEqual(api.dashboard_stats(company)["total_overdue"] - before, 555, places=2)
+		with self.assertRaises(frappe.ValidationError):
+			api.dashboard_stats("No Such Company")
 
 
 class TestPayerRating(DueNudgeTestCase):

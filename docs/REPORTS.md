@@ -36,6 +36,20 @@ Message Log, direction In) within 7 days.
 **Recovered (dashboard).** Payments in the week or month on invoices that had been in a sent
 reminder before the payment date. **Collected** is every payment in the period.
 
+**Money in, last 12 weeks (dashboard).** Payments per week (Monday start) for the last 12
+weeks, split the same way: on an invoice that had a reminder sent on or before the payment
+date, or other payments.
+
+**Reminders sent, last 12 weeks (dashboard).** Sent reminders per week, by channel (Email,
+WhatsApp). Dry-run sends only when "include dry run" is on.
+
+**Overdue by payer rating (dashboard).** The company's overdue amount and customers, grouped
+by each customer's payer rating (A to D, or New).
+
+**Headline cards.** Total overdue, waiting for review, sent today, failed and collected in 7
+days are for the chosen company, in its currency (`dashboard_stats(company)`; the default
+company when none is given).
+
 **Stuck.** A customer with an invoice more than 60 days overdue, and no payment, promise or
 reply in the last 30 days.
 
