@@ -69,6 +69,8 @@
   "payment_claim_assignee",
   "payment_claim_pause_days",
   "dispute_assignee",
+  "sb_web_login",
+  "login_code_whatsapp_template",
   "sb_groups",
   "group_defaults",
   "sb_status",
@@ -478,6 +480,19 @@
    "description": "Empty: every Collections Manager."
   },
   {
+   "fieldname": "sb_web_login",
+   "fieldtype": "Section Break",
+   "label": "Web App Sign-in",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "login_code_whatsapp_template",
+   "fieldtype": "Link",
+   "options": "Collection WhatsApp Template",
+   "label": "Password Reset Code: WhatsApp Template",
+   "description": "An approved Authentication template with one placeholder {{1}} for the 6-digit code. Codes go by WhatsApp to the user's mobile number when this is set and WhatsApp is live (not dry run, not paused, kill switch off); otherwise by email."
+  },
+  {
    "collapsible": 1,
    "fieldname": "sb_groups",
    "fieldtype": "Section Break",
@@ -540,7 +555,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-12 10:00:00.000000",
+ "modified": "2026-12-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Due Nudge",
  "name": "Collection Settings",
