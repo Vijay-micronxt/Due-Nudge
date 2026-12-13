@@ -37,7 +37,6 @@ CODE_SECONDS = 600
 CODE_TRIES = 5
 CODE_RESEND_SECONDS = 60
 CODE_CACHE = "due_nudge_login_code"
-CHANNEL_WHATSAPP = "whatsapp"
 CHANNEL_EMAIL = "email"
 
 
@@ -218,23 +217,37 @@ def _send_whatsapp(user: str, code: str, settings) -> str | None:
 
 def _send_email(user: str, code: str) -> None:
 	email = frappe.db.get_value("User", user, "email") or user
-	frappe.sendmail(
+	queue = frappe.sendmail(
 		recipients=[email],
 		subject=_("Your Due Nudge sign-in code"),
 		message=_(
 			"<p>Your code to set a new Due Nudge password is <b>{0}</b>.</p>"
 			"<p>It expires in 10 minutes. If you did not ask for it, ignore this email.</p>"
 		).format(code),
-		now=not frappe.flags.in_test,
-		delayed=False,
+		redact_message_after_send=True,
 	)
+	# Queued, then sent by a background job: a mail-server failure must not
+	# reach the answer, or it would show which emails have an account.
+	if queue and not frappe.flags.in_test:
+		frappe.enqueue(
+			"frappe.email.doctype.email_queue.email_queue.send_now",
+			name=queue.name,
+			enqueue_after_commit=True,
+		)
+
+
+def _generic_answer(usr: str) -> dict:
+	return {
+		"message": _("If an account exists for {0}, a code has been sent by WhatsApp or email.").format(usr)
+	}
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=5, seconds=60 * 60)
 def forgot_password(usr: str, channel: str | None = None) -> dict:
 	"""Send a reset code. The answer is the same whether or not the account exists."""
-	answer = {"message": _("If an account exists for {0}, a code has been sent.").format(usr)}
+	# Same answer whatever happens, so it never shows whether an account exists.
+	answer = _generic_answer(usr)
 	user = _user_for(usr)
 	if not user:
 		return answer
@@ -254,11 +267,9 @@ def forgot_password(usr: str, channel: str | None = None) -> dict:
 	if channel != CHANNEL_EMAIL:
 		sent_to = _send_whatsapp(user, code, get_settings())
 	if sent_to:
-		answer["channel"] = CHANNEL_WHATSAPP
 		_log(_("Due Nudge sign-in code sent by WhatsApp to {0}").format(sent_to), user, operation="Login")
 	else:
 		_send_email(user, code)
-		answer["channel"] = CHANNEL_EMAIL
 		_log(_("Due Nudge sign-in code sent by email"), user, operation="Login")
 	return answer
 

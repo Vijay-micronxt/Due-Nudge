@@ -154,8 +154,7 @@ class TestPasswordReset(AuthCase):
 			return auth_api.forgot_password(usr, channel)
 
 	def test_code_by_email_then_reset(self):
-		answer = self.forgot()
-		self.assertEqual(answer["channel"], "email")
+		self.assertEqual(self.forgot(), auth_api._generic_answer(USER))
 		[queue] = self.emails_to(USER)
 		self.assertIn(str(CODE), frappe.db.get_value("Email Queue", queue, "message"))
 		token = self.login()["access_token"]
@@ -167,9 +166,7 @@ class TestPasswordReset(AuthCase):
 
 	def test_unknown_or_outside_users_get_the_same_answer_and_no_mail(self):
 		for usr in ("nobody@example.com", OUTSIDER):
-			answer = self.forgot(usr)
-			self.assertIn("If an account exists", answer["message"])
-			self.assertNotIn("channel", answer)
+			self.assertEqual(self.forgot(usr), auth_api._generic_answer(usr))
 			self.assertFalse(self.emails_to(usr))
 
 	def test_wrong_codes_burn_the_code(self):
@@ -208,8 +205,7 @@ class TestPasswordReset(AuthCase):
 			patch("due_nudge.providers.get_provider", return_value=fake),
 			patch("due_nudge.whatsapp_sending.test_number", return_value=None),
 		):
-			answer = self.forgot()
-		self.assertEqual(answer["channel"], "whatsapp")
+			self.assertEqual(self.forgot(), auth_api._generic_answer(USER))
 		self.assertEqual(fake.sent[0]["to"], "919876501234")
 		self.assertEqual(fake.sent[0]["parameters"], [str(CODE)])
 		self.assertFalse(self.emails_to(USER))
@@ -227,15 +223,17 @@ class TestPasswordReset(AuthCase):
 			dict(dry_run=0, kill_switch=1, whatsapp_paused=0),
 			dict(dry_run=0, kill_switch=0, whatsapp_paused=1),
 		]
-		for extra in cases:
+		for count, extra in enumerate(cases, start=1):
 			frappe.cache().delete_value(auth_api._code_key(USER))
 			enable_whatsapp(login_code_whatsapp_template=template)
 			set_settings(whatsapp_provider="Whats91")
 			set_settings(**extra)
 			fake = FakeProvider()
 			with patch("due_nudge.providers.get_provider", return_value=fake):
-				self.assertEqual(self.forgot()["channel"], "email", extra)
+				self.forgot()
 			self.assertEqual(fake.sent, [], extra)
+			self.assertEqual(len(self.emails_to(USER)), count, extra)
 		set_settings(kill_switch=0, whatsapp_paused=0)
 		frappe.cache().delete_value(auth_api._code_key(USER))
-		self.assertEqual(self.forgot(channel="email")["channel"], "email")
+		self.forgot(channel="email")
+		self.assertEqual(len(self.emails_to(USER)), len(cases) + 1)

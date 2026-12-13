@@ -80,3 +80,61 @@ verifier refused, CORS preflight, API calls, refresh and revoke.
 
 The web app is configured with the site URL and the Client ID (Amplify environment
 variables `VITE_ERPNEXT_URL` and `VITE_OAUTH_CLIENT_ID`). Neither is a secret.
+
+## Sign-in: email and password in the app
+
+Users can also sign in on the app's own page, without being sent to the ERPNext site. The
+app posts the email and password to `due_nudge.auth_api.login`, which runs ERPNext's own
+checks and then issues the same OAuth bearer token as the flow above (one hour, with a
+refresh token). No session cookie is created and no API keys are generated. The app keeps
+the token in the browser tab (session storage), refreshes it with
+`frappe.integrations.oauth2.get_token` and revokes it on sign out, exactly as with
+**Sign in with ERPNext**. Both buttons stay on the sign-in page.
+
+| Method (`due_nudge.auth_api.`) | Guest POST | Parameters | Limit |
+|---|---|---|---|
+| `login` | yes | `usr`, `pwd`, `client_id` | 20 per 10 minutes per IP |
+| `forgot_password` | yes | `usr`, optional `channel=email` | 5 per hour per IP |
+| `reset_password` | yes | `usr`, `code`, `new_password` | 20 per hour per IP |
+
+What `login` checks, all from ERPNext:
+
+- the password, with the site's lockout after repeated failures;
+- the user is enabled, the password has not expired, and the user's allowed IP addresses
+  and login hours;
+- the user has Collections Manager, Collections Executive or System Manager;
+- `client_id` is a known OAuth Client (the same Client ID the app already uses).
+
+Refused here, with a message that says why:
+
+- users with **two-factor sign-in** on: they use **Sign in with ERPNext**, where ERPNext
+  asks for the second factor;
+- every user when **System Settings > Disable Username/Password Login** is on.
+
+Each sign-in, failure and reset is in the ERPNext Activity Log.
+
+### Forgot password
+
+1. The user enters their email and gets a 6-digit code, valid for 10 minutes. One code
+   a minute at most.
+2. The code goes by **WhatsApp** to the mobile number on the user's ERPNext User record when
+   all of these hold, and by **email** otherwise:
+   - Collection Settings > Web App Sign-in > **Password Reset Code: WhatsApp Template** is
+     set to an approved template with exactly one placeholder, `{{1}}`, for the code. An
+     AUTHENTICATION category template in Meta is the usual choice;
+   - WhatsApp is live: dry run off, a real provider, kill switch off, WhatsApp not paused.
+     Holidays and quiet hours do not apply to staff sign-in.
+
+   Email codes use the site's outgoing email account and are queued, so a mail-server
+   problem never shows on the page. The message is redacted in the Email Queue after it is
+   sent. The code itself is kept only as a hash in the cache and never written to a log.
+3. The answer is the same whether or not the account exists, so the page cannot be used to
+   find out who has an account.
+4. The user enters the code and a new password. The site's password policy applies. Five
+   wrong codes cancel the code. A successful reset signs the user out everywhere: ERPNext
+   sessions end and every web-app token for that user is revoked.
+
+Only users with one of the roles above can reset here; others use ERPNext's own
+**Forgot password** page.
+
+Deploying this needs a `bench migrate` (new Collection Settings field).
