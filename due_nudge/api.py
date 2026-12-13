@@ -135,7 +135,17 @@ def me() -> dict:
 
 
 def _hhmm(value) -> str:
-	return str(value)[:5].rjust(5, "0") if value else ""
+	"""HH:MM for a Time field (stored as "9:00:00" or a timedelta), "" when empty."""
+	from due_nudge.guards import _to_time
+
+	t = _to_time(value)
+	return t.strftime("%H:%M") if t else ""
+
+
+def _quiet_hours(s) -> tuple[str, str]:
+	"""The quiet window as HH:MM; a zero-length window means none, so both are ""."""
+	start, end = _hhmm(s.quiet_hours_start), _hhmm(s.quiet_hours_end)
+	return ("", "") if start == end else (start, end)
 
 
 LIMIT_FIELDS = ("minimum_outstanding", "high_value_threshold", "auto_send_max_amount")
@@ -156,8 +166,8 @@ def settings_view() -> dict:
 		"dry_run": bool(s.dry_run),
 		"default_mode": s.default_mode or "Manual",
 		"draft_expiry_days": cint(s.draft_expiry_days),
-		"quiet_hours_start": _hhmm(s.quiet_hours_start),
-		"quiet_hours_end": _hhmm(s.quiet_hours_end),
+		"quiet_hours_start": _quiet_hours(s)[0],
+		"quiet_hours_end": _quiet_hours(s)[1],
 		"holiday_list": s.holiday_list or "",
 		"daily_cap_per_customer": cint(s.daily_cap_per_customer),
 		"high_value_threshold": flt(limit.get("high_value_threshold")) if limit else 0,

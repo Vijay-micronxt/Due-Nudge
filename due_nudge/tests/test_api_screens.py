@@ -321,3 +321,17 @@ class TestSettings(ScreensCase):
 		with self.assertRaises(frappe.TimestampMismatchError):
 			api.save_settings({"modified": view["modified"], "daily_cap_per_customer": 5})
 		self.assertEqual(api.get_settings()["daily_cap_per_customer"], 4)
+
+	def test_quiet_hours_read_back_as_hh_mm(self):
+		set_settings(quiet_hours_start="9:05:00", quiet_hours_end="21:00:00")
+		frappe.set_user(MANAGER)
+		view = api.get_settings()
+		self.assertEqual((view["quiet_hours_start"], view["quiet_hours_end"]), ("09:05", "21:00"))
+		frappe.set_user("Administrator")
+		set_settings(quiet_hours_start="0:00:00", quiet_hours_end="0:00:00")
+		frappe.set_user(MANAGER)
+		view = api.get_settings()
+		self.assertEqual((view["quiet_hours_start"], view["quiet_hours_end"]), ("", ""))
+		# Saving the form as shown keeps "no quiet hours".
+		saved = api.save_settings(view)
+		self.assertEqual((saved["quiet_hours_start"], saved["quiet_hours_end"]), ("", ""))
