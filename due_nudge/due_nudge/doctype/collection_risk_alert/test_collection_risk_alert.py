@@ -3,7 +3,10 @@
 
 import frappe
 
-from due_nudge.tests.utils import DueNudgeTestCase, make_customer
+from due_nudge.tests.utils import EXTERNAL_DOCTYPES, DueNudgeTestCase, make_customer
+
+# Behaviour is tested in due_nudge/tests/test_risk.py; no ERPNext test records needed.
+test_ignore = [*EXTERNAL_DOCTYPES, "DocType", "Collection Risk Alert"]
 
 
 class TestCollectionRiskAlert(DueNudgeTestCase):
