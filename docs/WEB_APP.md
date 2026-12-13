@@ -19,7 +19,7 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `change_password(old_password, new_password)` | POST | app users | needs the current password; site password policy applies; 10 per hour |
 | `get_settings` | GET | app users | switches and limits the app shows; never secrets |
 | `set_kill_switch(on)` | POST | managers | stop (1) or resume (0) all sending |
-| `list_drafts(status, stage, customer_group, min_amount, max_amount, search, page, page_size, needs_contact)` | GET | app users | page of drafts with invoice lines; `status` is a JSON list; `needs_contact=1` only those with no email or WhatsApp number; the answer's `needs_contact` counts them across the queue |
+| `list_drafts(status, stage, customer_group, min_amount, max_amount, search, page, page_size, needs_contact, channel, min_days_overdue, escalated, from_date, to_date, sort)` | GET | app users | page of drafts with invoice lines; `status` is a JSON list; `needs_contact=1` only those with no email or WhatsApp number (the answer's `needs_contact` counts them across the queue); `channel` Email or WhatsApp; `min_days_overdue` on the oldest invoice when the reminder was prepared; `escalated=1` only those with a reason to look closer; `from_date`/`to_date` the day it was prepared, both included; `sort` newest (default), oldest, amount or overdue |
 | `count_drafts` | GET | app users | count per status |
 | `get_draft(name)` | GET | app users | one draft, with `body`, `body_preview` and `payment_links` |
 | `approve_drafts(names)` | POST | approvers | workflow Approve, one by one; returns `done` and `skipped` with reasons |

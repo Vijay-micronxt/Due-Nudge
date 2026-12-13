@@ -550,8 +550,27 @@ def _iso(value) -> str | None:
 	return get_datetime(value).isoformat() if value else None
 
 
+CHANNELS = ("Email", "WhatsApp")
+# Queue sort orders; the newest first is the default.
+SORTS = {
+	"newest": "creation desc",
+	"oldest": "creation asc",
+	"amount": "total_outstanding desc, creation desc",
+	"overdue": "max_days_overdue desc, creation desc",
+}
+
+
 def _list_filters(
-	status=None, stage=None, customer_group=None, min_amount=None, max_amount=None
+	status=None,
+	stage=None,
+	customer_group=None,
+	min_amount=None,
+	max_amount=None,
+	channel=None,
+	min_days_overdue=None,
+	escalated=0,
+	from_date=None,
+	to_date=None,
 ) -> list[list]:
 	filters: list[list] = []
 	if status:
@@ -566,7 +585,32 @@ def _list_filters(
 		filters.append(["total_outstanding", ">=", flt(min_amount)])
 	if max_amount not in (None, ""):
 		filters.append(["total_outstanding", "<=", flt(max_amount)])
+	if channel:
+		if channel not in CHANNELS:
+			frappe.throw(_("Unknown channel: {0}").format(channel))
+		filters.append(["channel", "=", channel])
+	if cint(min_days_overdue) > 0:
+		filters.append(["max_days_overdue", ">=", cint(min_days_overdue)])
+	if cint(escalated):
+		filters.append(["approval_reasons", "is", "set"])
+	start, end = _date(from_date), _date(to_date)
+	if start and end and start > end:
+		frappe.throw(_("The From date is after the To date."))
+	# Prepared on: the day the scan made the reminder. Both ends are included.
+	if start:
+		filters.append(["creation", ">=", start])
+	if end:
+		filters.append(["creation", "<", add_days(end, 1)])
 	return filters
+
+
+def _date(value):
+	if value in (None, ""):
+		return None
+	try:
+		return getdate(value)
+	except Exception:
+		frappe.throw(_("Not a date: {0}").format(value))
 
 
 def _search_filters(search: str | None) -> list[list] | None:
@@ -593,12 +637,37 @@ def list_drafts(
 	page=1,
 	page_size=20,
 	needs_contact=0,
+	channel=None,
+	min_days_overdue=None,
+	escalated=0,
+	from_date=None,
+	to_date=None,
+	sort=None,
 ) -> dict:
-	"""``needs_contact=1``: only waiting reminders with no email or WhatsApp number."""
+	"""``needs_contact=1``: only waiting reminders with no email or WhatsApp number.
+
+	``escalated=1``: only reminders with a reason to look closer. ``from_date`` / ``to_date``
+	filter on the day the reminder was prepared. ``sort``: newest (default), oldest, amount
+	(highest outstanding first) or overdue (most days overdue first).
+	"""
 	_require_app_user()
 	page = max(1, cint(page))
 	page_size = min(MAX_PAGE_SIZE, max(1, cint(page_size) or 20))
-	filters = _list_filters(status, stage, customer_group, min_amount, max_amount)
+	order_by = SORTS.get(sort or "newest")
+	if not order_by:
+		frappe.throw(_("Unknown sort order: {0}").format(sort))
+	filters = _list_filters(
+		status,
+		stage,
+		customer_group,
+		min_amount,
+		max_amount,
+		channel,
+		min_days_overdue,
+		escalated,
+		from_date,
+		to_date,
+	)
 	missing = _needing_contact()
 	if cint(needs_contact):
 		filters.append(["name", "in", missing or ["__none__"]])
@@ -609,7 +678,7 @@ def list_drafts(
 		filters=filters,
 		or_filters=or_filters,
 		fields=DRAFT_FIELDS,
-		order_by="creation desc",
+		order_by=order_by,
 		start=(page - 1) * page_size,
 		page_length=page_size,
 	)
