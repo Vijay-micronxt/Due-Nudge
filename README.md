@@ -2,7 +2,7 @@
 
 AI-assisted accounts-receivable collections for ERPNext. Aging scan, rule-based reminder stages, WhatsApp and email follow-ups, promise-to-pay tracking, and configurable approval (Manual / Semi-auto / Autopilot).
 
-Status: Phase 1 (foundation: aging scan, rules, drafts, manual approval, email, dry run). See `docs/SPEC.md` for the plan and `CLAUDE.md` for development rules.
+Status: Phase 1 (foundation: aging scan, rules, drafts, manual approval, email, dry run). See `docs/SPEC.md` for the plan and `CLAUDE.md` for development rules. Planned but unscheduled work: `docs/BACKLOG.md`.
 
 Target: Frappe/ERPNext v15. ERPNext only (Tally later).
 
