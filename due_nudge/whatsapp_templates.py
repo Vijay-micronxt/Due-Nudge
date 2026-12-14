@@ -128,9 +128,32 @@ def _require_manager() -> None:
 		raise frappe.PermissionError(_("Only a Collections Manager can sync WhatsApp templates."))
 
 
+NAME_KEYS = ("name", "templateName", "template_name", "normalizedTemplateName")
+ID_KEYS = ("uid", "id", "templateId", "metaTemplateId")
+
+
+def _first_text(info: dict, keys: tuple[str, ...]) -> str | None:
+	for key in keys:
+		value = info.get(key)
+		if isinstance(value, (str, int)) and str(value).strip():
+			return str(value).strip()
+	return None
+
+
+def template_name(info: dict) -> str | None:
+	"""The template's name, whichever field the provider used for it."""
+	nested = info.get("template") if isinstance(info.get("template"), dict) else {}
+	return _first_text(info, NAME_KEYS) or _first_text(nested, NAME_KEYS)
+
+
+def template_lookup_key(info: dict) -> str | None:
+	"""What to ask the provider for one template's details: the name, else an id."""
+	return template_name(info) or _first_text(info, ID_KEYS)
+
+
 def upsert_template(info: dict) -> str:
 	"""Create or update the local record of one provider template. Returns "added" / "updated"."""
-	name = info.get("name")
+	name = template_name(info)
 	if not name:
 		return "skipped"
 	parsed = parse_components(info.get("components"))
@@ -182,12 +205,25 @@ def sync_templates() -> dict:
 		data = listing.data or {}
 		templates = data.get("templates") or []
 		for summary in templates:
-			detail = provider.get_template(summary.get("name"))
+			if not isinstance(summary, dict):
+				counts["skipped"] += 1
+				continue
 			info = dict(summary)
+			key = template_lookup_key(summary)
+			if not key:
+				# Nothing to identify it by: report which fields came back, never their values.
+				counts["skipped"] += 1
+				counts["errors"].append(
+					_("A template without a name or id was skipped (fields: {0})").format(
+						", ".join(sorted(summary)) or "none"
+					)
+				)
+				continue
+			detail = provider.get_template(key)
 			if detail.ok:
 				info.update((detail.data or {}).get("template") or {})
 			else:
-				counts["errors"].append(f"{summary.get('name')}: {detail.error_code}")
+				counts["errors"].append(f"{key}: {detail.error_code}")
 			try:
 				counts[upsert_template(info)] += 1
 			except frappe.ValidationError as e:

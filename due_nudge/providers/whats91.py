@@ -250,8 +250,9 @@ class Whats91Provider(WhatsAppProvider):
 		return self._call("GET", "templates", params=params)
 
 	def get_template(self, name: str) -> ApiResult:
+		"""One template by name, UID, template id or Meta template id."""
 		params = {"senderId": self.sender_id} if self.sender_id else None
-		return self._call("GET", f"templates/{requests.utils.quote(name, safe='')}", params=params)
+		return self._call("GET", f"templates/{requests.utils.quote(str(name), safe='')}", params=params)
 
 	# ------------------------------------------------------------------ webhooks
 
