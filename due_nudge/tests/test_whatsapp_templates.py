@@ -75,6 +75,31 @@ class TestTemplateStructure(DueNudgeTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "is missing"):
 			make_whatsapp_rule("_no_text", 5, template="_dn_no_text", mapping=[])
 
+	def test_whats91_detail_shape(self):
+		# As Whats91 returned it for an approved template (ids left out).
+		detail = {
+			"templateName": "dn_payment_due_today",
+			"status": "APPROVED",
+			"parameterFormat": "POSITIONAL",
+			"templateMediaType": "NONE",
+			"header": {"type": "NONE"},
+			"body": {
+				"text": "Dear {{1}},\n\n{{2}} invoice(s) amounting to {{3}} with {{4}} fall due on {{5}}.",
+				"examples": ["A", "2", "B", "C", "D"],
+			},
+			"footer": None,
+			"buttons": [],
+		}
+		parsed = wt.parse_components(wt.template_components(detail))
+		self.assertEqual(parsed["header_format"], "None")
+		self.assertEqual(wt.placeholder_count(parsed["body_text"]), 5)
+		document = wt.parse_components(
+			wt.template_components(
+				{**detail, "header": {"type": "DOCUMENT"}, "templateMediaType": "DOCUMENT"}
+			)
+		)
+		self.assertEqual(document["header_format"], "Document")
+
 	def test_components_in_other_shapes(self):
 		body = [{"type": "BODY", "text": "Hi {{1}}"}]
 		shapes = [
