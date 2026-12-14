@@ -151,12 +151,40 @@ def template_lookup_key(info: dict) -> str | None:
 	return template_name(info) or _first_text(info, ID_KEYS)
 
 
+COMPONENT_KEYS = ("components", "templateComponents", "componentsJson", "metaComponents")
+
+
+def template_components(info: dict):
+	"""The template's content, whichever shape the provider sent it in.
+
+	Tries the components list (also when sent as a JSON string), then the
+	create-request shape (body / header / buttons on the template itself), then
+	a bare body text field. Returns None when no content came back.
+	"""
+	for key in COMPONENT_KEYS:
+		value = info.get(key)
+		if isinstance(value, str) and value.strip():
+			try:
+				value = json.loads(value)
+			except ValueError:
+				continue
+		if value:
+			return value
+	flat = {key: info[key] for key in ("header", "body", "buttons") if info.get(key)}
+	if not flat.get("body"):
+		text = _first_text(info, ("bodyText", "body_text", "templateBody"))
+		if text:
+			flat["body"] = text
+	return flat or None
+
+
 def upsert_template(info: dict) -> str:
 	"""Create or update the local record of one provider template. Returns "added" / "updated"."""
 	name = template_name(info)
 	if not name:
 		return "skipped"
-	parsed = parse_components(info.get("components"))
+	components = template_components(info)
+	parsed = parse_components(components)
 	values = {
 		"template_name": name,
 		"language": info.get("language"),
@@ -166,13 +194,13 @@ def upsert_template(info: dict) -> str:
 		"synced_from_provider": 1,
 		"last_synced_on": now_datetime(),
 	}
-	if info.get("components"):
+	if parsed["body_text"]:
 		values.update(
 			header_format=parsed["header_format"],
 			header_text=parsed["header_text"],
 			body_text=parsed["body_text"],
 			button_urls="\n".join(parsed["button_urls"]) or None,
-			components_json=json.dumps(info.get("components"), indent=1),
+			components_json=json.dumps(components, indent=1),
 		)
 	exists = frappe.db.exists(DOCTYPE, name)
 	doc = frappe.get_doc(DOCTYPE, name) if exists else frappe.new_doc(DOCTYPE)
@@ -221,14 +249,24 @@ def sync_templates() -> dict:
 				continue
 			detail = provider.get_template(key)
 			if detail.ok:
-				info.update((detail.data or {}).get("template") or {})
+				payload = detail.data or {}
+				nested = payload.get("template")
+				info.update(nested if isinstance(nested, dict) else payload)
 			else:
 				counts["errors"].append(f"{key}: {detail.error_code}")
 			try:
 				counts[upsert_template(info)] += 1
 			except frappe.ValidationError as e:
 				frappe.clear_last_message()
-				counts["errors"].append(f"{summary.get('name')}: {frappe.utils.strip_html(str(e))}")
+				counts["errors"].append(f"{key}: {frappe.utils.strip_html(str(e))}")
+				continue
+			if detail.ok and not parse_components(template_components(info))["body_text"]:
+				# Say what came back (field names only) so the shape can be supported.
+				counts["errors"].append(
+					_("{0}: no body text in the provider's reply (fields: {1})").format(
+						key, ", ".join(sorted(info)) or "none"
+					)
+				)
 		pagination = data.get("pagination") or {}
 		total = int(pagination.get("total") or 0)
 		if not templates or page * int(pagination.get("limit") or 100) >= total:
