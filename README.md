@@ -41,6 +41,9 @@ For a test on a live Whats91 account, set `due_nudge_whatsapp_test_number` in th
 every real WhatsApp message then goes to that number. The statement PDF needs `wkhtmltopdf`,
 which a standard bench already has.
 
+Writing templates in Whats91, syncing them and mapping their placeholders on rules, with
+recommended reminder texts: `docs/WHATSAPP_TEMPLATES.md`.
+
 ## Payment links (Phase 3)
 
 1. Install the `payments` app and set up the gateway (for example Razorpay Settings with **test** keys on a test
