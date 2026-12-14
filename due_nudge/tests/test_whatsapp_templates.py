@@ -125,6 +125,44 @@ class TestTemplateSync(DueNudgeTestCase):
 			(doc.header_format, doc.body_parameter_count, doc.synced_from_provider), ("Document", 2, 1)
 		)
 
+	def test_sync_handles_other_name_fields_and_nameless_rows(self):
+		asked = []
+
+		class Provider:
+			def list_templates(self, page=1, limit=100):
+				return ApiResult(
+					ok=True,
+					data={
+						"templates": [
+							# Name under another key: found, details asked by that name.
+							{"templateName": "_dn_alt_name", "status": "PENDING", "uid": "tpl_2"},
+							# No name at all: details asked by its id, name taken from them.
+							{"uid": "tpl_3", "status": "APPROVED"},
+							# Nothing to identify it by: skipped, sync carries on.
+							{"status": "DRAFT", "category": "UTILITY"},
+						],
+						"pagination": {"page": 1, "limit": 100, "total": 3},
+					},
+				)
+
+			def get_template(self, key):
+				asked.append(key)
+				name = {"tpl_3": "_dn_from_detail"}.get(key, key)
+				return ApiResult(
+					ok=True,
+					data={"template": {"name": name, "components": [{"type": "BODY", "text": "Hi {{1}}"}]}},
+				)
+
+		with patch("due_nudge.providers.get_provider", return_value=Provider()):
+			result = wt.sync_templates()
+		self.assertEqual(asked, ["_dn_alt_name", "tpl_3"])
+		self.assertEqual((result["added"], result["skipped"]), (2, 1))
+		self.assertIn("category, status", result["errors"][0])
+		self.assertEqual(
+			frappe.db.get_value("Collection WhatsApp Template", "_dn_alt_name", "status"), "PENDING"
+		)
+		self.assertTrue(frappe.db.exists("Collection WhatsApp Template", "_dn_from_detail"))
+
 	def test_status_webhook_updates_record(self):
 		from due_nudge.providers.base import WebhookEvent
 

@@ -53,11 +53,21 @@ frappe.ui.form.on("Collection Settings", {
 				() =>
 					frappe
 						.call("due_nudge.whatsapp_templates.sync_templates")
-						.then(({ message: r }) =>
-							frappe.msgprint(
-								__("Templates synced: {0} added, {1} updated.", [r.added, r.updated])
-							)
-						),
+						.then(({ message: r }) => {
+							let text = __("Templates synced: {0} added, {1} updated, {2} skipped.", [
+								r.added,
+								r.updated,
+								r.skipped,
+							]);
+							if (r.errors && r.errors.length)
+								text +=
+									"<br><br>" +
+									__("Problems:") +
+									"<ul>" +
+									r.errors.map((e) => `<li>${frappe.utils.escape_html(e)}</li>`).join("") +
+									"</ul>";
+							frappe.msgprint({ title: __("WhatsApp templates"), message: text });
+						}),
 				__("WhatsApp")
 			);
 		}
