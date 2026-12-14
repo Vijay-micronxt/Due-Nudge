@@ -26,7 +26,7 @@ from frappe.utils import (
 	split_emails,
 )
 
-from due_nudge import drafts, payments, reports
+from due_nudge import channel_switch, drafts, payments, reports
 from due_nudge.constants import (
 	APPROVED,
 	COLLECTIONS_EXECUTIVE,
@@ -740,6 +740,7 @@ def draft_view(name: str) -> dict:
 	out["body"] = doc.body or ""
 	out["body_preview"] = payments.preview(doc.body)
 	out["payment_links"] = _payment_links(name)
+	out["whatsapp_switch"] = channel_switch.availability(doc)
 	return out
 
 
@@ -891,6 +892,14 @@ def aging_from_draft(doc):
 			}
 		)
 	return aging
+
+
+@frappe.whitelist(methods=["POST"])
+def switch_draft_to_whatsapp(name: str) -> dict:
+	"""Move an email reminder waiting for approval to WhatsApp (due_nudge.channel_switch)."""
+	_require_app_user()
+	channel_switch.switch_to_whatsapp(name)
+	return draft_view(name)
 
 
 @frappe.whitelist(methods=["POST"])
