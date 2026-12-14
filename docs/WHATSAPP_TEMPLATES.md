@@ -173,3 +173,15 @@ Edit it in Whats91 (it goes back to Meta for review), then Sync Templates. If th
 blanks changes, update the Placeholder Values on every rule that uses it; drafts whose values no
 longer match the template are refused at send time with a message saying to sync and check the
 rule.
+
+## Troubleshooting sync
+
+- **"(body not returned by the provider; sync again)"** on a template: Whats91's reply for that
+  template had no body text. Due Nudge reads the body from `components` (a list or a JSON string),
+  `templateComponents`, `body` / `header` / `buttons`, or `bodyText`. The Sync Templates message
+  lists `<template>: no body text in the provider's reply (fields: ...)` with the field names
+  Whats91 sent (never their values). Pending templates may come back without a body until Meta
+  approves them; sync again after approval. If an approved template still shows this, share the
+  field list so that shape can be supported.
+- **"A template without a name or id was skipped"**: the list returned a row with nothing to
+  look it up by; the message lists its field names.

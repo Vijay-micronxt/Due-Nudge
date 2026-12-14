@@ -1,5 +1,6 @@
 """WhatsApp templates: structure, sync, a rule's placeholder map and filling it from ERPNext data."""
 
+import json
 from unittest.mock import patch
 
 import frappe
@@ -66,6 +67,40 @@ class TestTemplateStructure(DueNudgeTestCase):
 			(parsed["header_format"], parsed["header_text"], parsed["body_text"]),
 			("Text", "Reminder", "Hi {{1}}"),
 		)
+
+	def test_components_in_other_shapes(self):
+		body = [{"type": "BODY", "text": "Hi {{1}}"}]
+		shapes = [
+			{"components": json.dumps(body)},
+			{"templateComponents": body},
+			{"body": {"text": "Hi {{1}}"}, "header": {"format": "TEXT", "text": "Due"}},
+			{"bodyText": "Hi {{1}}"},
+			{"components": [], "body": "Hi {{1}}"},
+		]
+		for info in shapes:
+			with self.subTest(info=info):
+				self.assertEqual(wt.parse_components(wt.template_components(info))["body_text"], "Hi {{1}}")
+		self.assertIsNone(wt.template_components({"components": [], "name": "x"}))
+
+	def test_sync_reports_missing_body(self):
+		class Provider:
+			def list_templates(self, page=1, limit=100):
+				return ApiResult(
+					ok=True,
+					data={
+						"templates": [{"name": "_dn_no_body", "status": "PENDING"}],
+						"pagination": {"page": 1, "limit": 100, "total": 1},
+					},
+				)
+
+			def get_template(self, key):
+				return ApiResult(ok=True, data={"template": {"name": key, "components": []}})
+
+		with patch("due_nudge.providers.get_provider", return_value=Provider()):
+			result = wt.sync_templates()
+		self.assertEqual(result["added"], 1)
+		self.assertIn("_dn_no_body: no body text", result["errors"][0])
+		self.assertIn("components, name, status", result["errors"][0])
 
 	def test_record_counts_placeholders(self):
 		name = make_whatsapp_template(
