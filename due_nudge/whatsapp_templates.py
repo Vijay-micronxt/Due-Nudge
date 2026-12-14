@@ -128,6 +128,15 @@ def _require_manager() -> None:
 		raise frappe.PermissionError(_("Only a Collections Manager can sync WhatsApp templates."))
 
 
+# Stored when the provider's reply had no body. Not translated: rules check for it.
+MISSING_BODY = "(body not returned by the provider; sync again)"
+
+
+def body_missing(template) -> bool:
+	text = (template.get("body_text") or "").strip()
+	return not text or text == MISSING_BODY
+
+
 NAME_KEYS = ("name", "templateName", "template_name", "normalizedTemplateName")
 ID_KEYS = ("uid", "id", "templateId", "metaTemplateId")
 
@@ -206,7 +215,7 @@ def upsert_template(info: dict) -> str:
 	doc = frappe.get_doc(DOCTYPE, name) if exists else frappe.new_doc(DOCTYPE)
 	doc.update(values)
 	if not doc.body_text:
-		doc.body_text = _("(body not returned by the provider; sync again)")
+		doc.body_text = MISSING_BODY
 	doc.flags.ignore_permissions = True
 	doc.save() if exists else doc.insert()
 	return "updated" if exists else "added"
@@ -301,6 +310,13 @@ def validate_rule_mapping(rule) -> None:
 			_("WhatsApp template {0} is {1}; only APPROVED templates can be sent.").format(
 				frappe.bold(t.name), t.status or _("not reviewed")
 			)
+		)
+	if body_missing(t):
+		frappe.throw(
+			_(
+				"The text of WhatsApp template {0} is missing, so its placeholders are unknown. "
+				"Run Sync Templates again; if the text is still missing, the provider did not return it."
+			).format(frappe.bold(t.name))
 		)
 	if t.header_parameter_count:
 		frappe.throw(_("Templates with placeholders in the header are not supported yet."))

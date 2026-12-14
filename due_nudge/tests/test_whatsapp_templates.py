@@ -68,6 +68,13 @@ class TestTemplateStructure(DueNudgeTestCase):
 			("Text", "Reminder", "Hi {{1}}"),
 		)
 
+	def test_rule_refuses_template_without_body(self):
+		from due_nudge.tests.utils import make_whatsapp_rule
+
+		make_whatsapp_template("_dn_no_text", body=wt.MISSING_BODY)
+		with self.assertRaisesRegex(frappe.ValidationError, "is missing"):
+			make_whatsapp_rule("_no_text", 5, template="_dn_no_text", mapping=[])
+
 	def test_components_in_other_shapes(self):
 		body = [{"type": "BODY", "text": "Hi {{1}}"}]
 		shapes = [
