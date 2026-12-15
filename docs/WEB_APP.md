@@ -135,8 +135,33 @@ verifier refused, CORS preflight, API calls, refresh and revoke.
    ```json
    "allow_cors": ["https://duenudge.example.com"]
    ```
-3. HTTPS on both the site and the app.
-4. Give users the Collections Manager or Collections Executive role.
+3. **`host_name` is the ERPNext site's own address, never the app's.** Set it only if
+   the site does not already have the right one, write `https://` once, and leave the app
+   out of it:
+   ```bash
+   bench --site <site-folder> set-config host_name "https://erp.example.com"
+   ```
+   ERPNext puts this address in front of every link it builds without a browser request:
+   email links, images in printouts and PDFs, and Due Nudge's pay-page and webhook links
+   made by background jobs. With the app's address there, printouts lose their logo (and
+   the print tab can close before the print dialog opens), PDFs fail with
+   `HostNotFoundError` and email links break. The web app does not need `host_name` at all.
+4. HTTPS on both the site and the app.
+5. Give users the Collections Manager or Collections Executive role.
+
+**Which address goes where**
+
+| Setting | Where | Value |
+| --- | --- | --- |
+| `allow_cors` | ERPNext site config | the **web app** address, for example `["https://duenudge.example.com"]` |
+| `host_name` | ERPNext site config | the **ERPNext site** address, for example `https://erp.example.com` |
+| Redirect URIs | OAuth Client (desk) | the **web app** callback, `https://duenudge.example.com/auth/callback` |
+| `VITE_ERPNEXT_URL` | web app (Amplify) | the **ERPNext site** address |
+
+`<site-folder>` is the site's folder name under `frappe-bench/sites`, which can differ from
+its public domain (check `ls frappe-bench/sites` and `server_name` in
+`frappe-bench/config/nginx.conf`). To check the current value:
+`grep -n host_name frappe-bench/sites/<site-folder>/site_config.json`.
 
 The web app is configured with the site URL and the Client ID (Amplify environment
 variables `VITE_ERPNEXT_URL` and `VITE_OAUTH_CLIENT_ID`). Neither is a secret.
