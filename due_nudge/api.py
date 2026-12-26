@@ -1271,6 +1271,29 @@ def run_risk_checks_now() -> dict:
 	return {"queued": True}
 
 
+# ------------------------------------------------------------------ notification bell
+
+
+@frappe.whitelist(methods=["GET"])
+def notifications(limit=None) -> dict:
+	"""The signed-in user's bell: recent alerts and tasks, unread count, and what waits for approval."""
+	_require_app_user()
+	from due_nudge import notifications as bell
+
+	return bell.feed(limit=limit or bell.DEFAULT_LIMIT)
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_notifications_read(names=None) -> dict:
+	"""Mark the user's own bell items read: the given names, or every one when none are given."""
+	_require_app_user()
+	from due_nudge import notifications as bell
+
+	if names is not None:
+		names = _names(names)
+	return {"marked": bell.mark_read(names)}
+
+
 # ------------------------------------------------------------------ activity
 
 # Records whose history the activity page shows, with the name the page uses.
