@@ -12,12 +12,11 @@ notification of its own. Nothing here sends anything or changes a reminder.
 
 from __future__ import annotations
 
-from zoneinfo import ZoneInfo
-
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, get_datetime, get_system_timezone, now_datetime, strip_html
+from frappe.utils import add_days, cint, now_datetime, strip_html
 
+from due_nudge import times
 from due_nudge.constants import PENDING_APPROVAL
 
 NOTIFICATION_LOG = "Notification Log"
@@ -82,17 +81,6 @@ def _title(log: dict, target: dict | None) -> str:
 	return f"{label}: {who}" if who else label
 
 
-def _iso(value) -> str | None:
-	"""ERPNext stores times in the site's time zone without one; send it with its offset, so a
-	browser in another time zone shows "5 min ago", not hours off."""
-	if not value:
-		return None
-	moment = get_datetime(value)
-	if moment.tzinfo is None:
-		moment = moment.replace(tzinfo=ZoneInfo(get_system_timezone()))
-	return moment.isoformat()
-
-
 def _item(log: dict, target: dict | None) -> dict:
 	kind = KINDS.get(log.type, "other")
 	# Assignments: the task text; alerts: the alert message (the subject only repeats the title).
@@ -107,7 +95,7 @@ def _item(log: dict, target: dict | None) -> dict:
 		"document_name": log.document_name,
 		"customer": (target or {}).get("customer") or None,
 		"read": bool(cint(log.read)),
-		"time": _iso(log.creation),
+		"time": times.iso(log.creation),
 	}
 
 

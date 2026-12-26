@@ -26,7 +26,7 @@ from frappe.utils import (
 	split_emails,
 )
 
-from due_nudge import channel_switch, drafts, payments, reports
+from due_nudge import channel_switch, drafts, payments, reports, times
 from due_nudge.constants import (
 	APPROVED,
 	COLLECTIONS_EXECUTIVE,
@@ -132,6 +132,8 @@ def me() -> dict:
 		"email": frappe.db.get_value("User", user, "email") or user,
 		"full_name": get_fullname(user),
 		"role": "manager" if _is_manager() else "executive",
+		# The web app shows every time in the site's time zone, as the ERPNext desk does.
+		"time_zone": times.site_time_zone(),
 	}
 
 
@@ -547,7 +549,7 @@ def _serialise(d: dict, lines: list[dict]) -> dict:
 
 
 def _iso(value) -> str | None:
-	return get_datetime(value).isoformat() if value else None
+	return times.iso(value)
 
 
 CHANNELS = ("Email", "WhatsApp")
