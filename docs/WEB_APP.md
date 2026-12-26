@@ -13,7 +13,7 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 
 | Method | HTTP | Who | What |
 | --- | --- | --- | --- |
-| `me` | GET | app users | email, full name, `manager` or `executive` |
+| `me` | GET | app users | email, full name, `manager` or `executive`, the site's `time_zone` |
 | `get_my_profile` | GET | app users | your email, name, mobile, roles, last sign-in, password change date, two-factor |
 | `update_my_profile(first_name, last_name, mobile_no)` | POST | app users | your own name and mobile (where reset codes go by WhatsApp); stored as `+<country><number>` |
 | `change_password(old_password, new_password)` | POST | app users | needs the current password; site password policy applies; 10 per hour |
@@ -58,6 +58,12 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `preview_template(template, customer, stage)` | POST | app users | rendered with a customer's open invoices, or sample data; no payment links created |
 | `settings_options` | GET | managers | holiday lists, outgoing email accounts, currencies, approval modes |
 | `save_settings(settings)` | POST | managers | the switches, approval, timing and amount limits; see below |
+
+**Times.** Every date-time the API returns carries the site's offset (for example
+`2026-12-26T10:05:00+05:30`); `me` returns the site's `time_zone` (System Settings > Time Zone).
+The web app shows all times in that time zone, as the ERPNext desk does, whatever clock the
+browser is on, and checks quiet hours on it too. Plain dates (due dates) are calendar dates and
+never shift.
 
 "App users" means Collections Manager, Collections Executive, System Manager or
 Administrator. Anyone else gets a permission error.
