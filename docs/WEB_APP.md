@@ -42,6 +42,8 @@ methods take form or JSON parameters. Lists are passed as JSON arrays.
 | `risk_alert_counts(company, customer)` | GET | app users | `open`, `acknowledged`, `high_open` |
 | `update_risk_alert(name, action, note)` | POST | app users with write | `acknowledge`, `resolve` or `reopen`, with an optional note; changes no reminder |
 | `run_risk_checks_now()` | POST | managers | queue today's risk checks (no digest) |
+| `notifications(limit)` | GET | app users | the header bell: your own notifications of the last 30 days about Due Nudge records (newest first, at most 50, default 20), `unread` count, and `pending_approval` / `pending_replies` (reminders and reply drafts waiting for approval); see below |
+| `mark_notifications_read(names)` | POST | app users | marks your own bell items read: the given names (JSON list), or all when none are given; returns `marked` |
 | `report_effectiveness(company, from_date, to_date, window, include_dry_run)` | GET | app users | reminders sent in the period, money collected within `window` (7, 14 or 30) days, reply rate, days to pay; totals and by step, channel, template and wording; see `docs/REPORTS.md` |
 | `report_promises(company, days)` | GET | app users | open promises, those closed in the last `days`, summary and kept-rate per customer |
 | `statement_of_account(customer, company)` | GET | app users | printable HTML statement of the customer's open invoices |
@@ -79,6 +81,24 @@ Draft controller refuses it, from the desk and the app alike. A person can type 
 address or number on the reminder, or add it to the customer's contact in ERPNext: the
 next scan fills it into the open reminder (unless someone typed recipients by hand).
 Do-not-contact customers are still skipped.
+
+## Notification bell
+
+The bell at the top right of the web app shows the signed-in user's own ERPNext notifications
+(Notification Log) about Due Nudge records, from the last 30 days:
+- **Risk alerts** (type Alert) for customers whose Account Manager they are, or for every
+  Collections Manager when the customer has none (see `docs/RISK_ALERTS.md`).
+- **Tasks** (type Assignment): a dispute, an "I've already paid" claim or a broken promise
+  assigned to them by Due Nudge. ERPNext makes no notification when someone assigns a
+  task to themselves.
+
+Other ERPNext notifications (mentions, energy points, other DocTypes) stay in ERPNext's own
+bell. Read state is ERPNext's own: an item read in the web app is read in the ERPNext bell,
+and the other way round. Opening an item marks it read and goes to the customer's page.
+The panel also says how many reminders and reply drafts wait for approval (this has no
+notification of its own), linking to the queue. The app asks for new items every minute
+while the tab is open, and when it comes back to the tab. The bell only reads; it sends
+nothing and changes no reminder.
 
 ## Screens and their rules
 

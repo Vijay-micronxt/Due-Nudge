@@ -26,6 +26,8 @@ or Acknowledged, no second one is made.
 - **ERPNext bell** (setting "Notify in ERPNext (Bell)"): a notification of type Alert to the
   customer's Account Manager (Customer → Account Manager), or to every enabled Collections
   Manager when none is set. This notification never sends email.
+  The same notification shows in the web app's bell (top right); reading it in one place
+  marks it read in the other.
 - **Daily email digest** (setting "Daily Email Digest"): one email with every alert not yet in a
   digest, newest week only, to the "Digest Recipients" or else every Collections Manager.
   - Dry run on: nothing is sent; each alert shows "Dry run (not sent)".
